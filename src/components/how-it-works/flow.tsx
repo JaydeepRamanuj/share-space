@@ -3,7 +3,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Small HTML/CSS flow diagrams for /how-it-works (spec 08): nodes joined by wires.
- * A row from `sm` up; on phones it stacks vertically and the wires point down.
+ * A row from `sm` up. On phones it stacks vertically and each wire is a small centred arrow
+ * with its label underneath (spec 12 §10.5).
  * The diagram itself is aria-hidden; the caller supplies a text equivalent.
  */
 
@@ -81,29 +82,39 @@ export function FlowWire({
   className?: string;
 }) {
   const line = {
-    solid: "bg-brand sm:h-0.5 w-0.5",
-    thick: "bg-brand rounded-sm sm:h-[3px] w-[3px]",
-    dashed: "w-0 border-zinc-400 border-l-2 border-dashed sm:h-0 sm:border-l-0 sm:border-t-2",
-    amber: "bg-amber-600 rounded-sm sm:h-[3px] w-[3px]",
+    solid: "h-0.5 bg-brand",
+    thick: "h-[3px] rounded-sm bg-brand",
+    dashed: "h-0 border-t-2 border-dashed border-zinc-400",
+    amber: "h-[3px] rounded-sm bg-amber-600",
   }[variant];
+  const arrowTone = { solid: "text-brand", thick: "text-brand", dashed: "text-zinc-400", amber: "text-amber-600" }[
+    variant
+  ];
   return (
-    <div
-      className={cn(
-        "flex min-w-10 flex-1 flex-row items-center justify-center gap-3 py-1 text-xs text-muted-foreground sm:flex-col sm:gap-1.5 sm:py-0 sm:text-center",
-        labelTone === "brand" && "font-medium text-teal-800",
-        className,
-      )}
-    >
-      <div className="flex flex-col items-center sm:order-2 sm:w-full">
-        <div className={cn("h-6 sm:w-full", line)} />
-        <ArrowDown className="-mt-1 size-4 text-zinc-400 sm:hidden" />
+    <>
+      {/* Phones: a small arrow centred between the cards, label below it. */}
+      <div
+        className={cn(
+          "flex flex-col items-center gap-0.5 pt-1 pb-2 text-center text-xs text-muted-foreground sm:hidden",
+          labelTone === "brand" && "font-medium text-teal-800",
+        )}
+      >
+        <ArrowDown className={cn("size-5", arrowTone)} strokeWidth={variant === "thick" || variant === "amber" ? 2.5 : 2} />
+        {label && <span>{label}</span>}
+        {sublabel && <span className="font-mono text-[11px]">{sublabel}</span>}
       </div>
-      {(label || sublabel) && (
-        <div className="flex flex-col gap-1 sm:contents">
-          {label && <span className={variant === "dashed" ? "sm:order-3" : "sm:order-1"}>{label}</span>}
-          {sublabel && <span className="font-mono text-[11px] sm:order-3">{sublabel}</span>}
-        </div>
-      )}
-    </div>
+      {/* From sm: a horizontal wire with the label above and the sublabel below. */}
+      <div
+        className={cn(
+          "hidden min-w-10 flex-1 flex-col items-center justify-center gap-1.5 text-center text-xs text-muted-foreground sm:flex",
+          labelTone === "brand" && "font-medium text-teal-800",
+          className,
+        )}
+      >
+        <div className={cn("order-2 w-full", line)} />
+        {label && <span className={variant === "dashed" ? "order-3" : "order-1"}>{label}</span>}
+        {sublabel && <span className="order-3 font-mono text-[11px]">{sublabel}</span>}
+      </div>
+    </>
   );
 }
