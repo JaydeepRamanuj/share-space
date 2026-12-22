@@ -1,5 +1,6 @@
 "use client";
 
+import { encryptionUnavailable } from "@/lib/secure-context";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useFileUploads } from "@/hooks/use-file-uploads";
@@ -76,6 +77,10 @@ export function RoomView({ roomId }: { roomId: string }) {
     setJoined(readStorage("session", joinedKey(roomId)) === "1");
     setOwnerToken(readStorage("local", ownerKey(roomId)));
     const key = takeRoomKey(roomId);
+    if (encryptionUnavailable(window)) {
+      setState({ kind: "status", status: "insecure" });
+      return;
+    }
     if (!key) {
       setState({ kind: "status", status: "missing_key" });
       return;

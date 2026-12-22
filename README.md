@@ -24,6 +24,21 @@ node scripts/peer-server.mjs 9000                     # in a second terminal
 # .env.local: PEER_SERVER_URL=http://127.0.0.1:9000/peerjs
 ```
 
+### Test on your phone
+
+Two things stop a phone from using `npm run dev` at `http://<laptop-ip>:3000`:
+
+1. **Next.js blocks the dev server's scripts for other hosts**, so nothing on the page reacts (buttons, the FAQ). Add your laptop's address to `.env.local`: `DEV_ALLOWED_ORIGINS=192.168.1.20` (comma-separated, no `http://`, no port), then restart `npm run dev`.
+2. **Encryption needs a secure connection.** Browsers expose the Web Crypto API only over HTTPS or on `localhost`. Over plain `http://<ip>`, rooms and the direct-transfer code show "This page needs a secure connection". Use HTTPS:
+
+   ```bash
+   npx next dev --experimental-https -H 0.0.0.0   # then open https://<laptop-ip>:3000 on the phone and accept the certificate warning
+   ```
+
+   Or use a tunnel that gives you an `https://` address (add its host to `DEV_ALLOWED_ORIGINS`).
+
+Dev mode is also slower than a production build. For a realistic check, run `npm run build && npx next start` with `E2E_LOCAL_DRIVERS=1` behind HTTPS, or deploy a preview.
+
 To test expiry quickly, set `DEV_ALLOW_SHORT_ROOMS=1` in `.env.local`; a 1-minute room is then allowed.
 
 ### Commands

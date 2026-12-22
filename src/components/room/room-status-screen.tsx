@@ -1,9 +1,10 @@
-import { CircleAlert, Clock, KeyRound, Loader2, SearchX, Trash2 } from "lucide-react";
+import { CircleAlert, Clock, KeyRound, Loader2, SearchX, ShieldAlert, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { StatusScreen } from "@/components/common/status-screen";
+import { INSECURE_TEXT, INSECURE_TITLE } from "@/lib/secure-context";
 import { Button } from "@/components/ui/button";
 
-export type RoomStatus = "expired" | "deleted" | "not_found" | "missing_key" | "wrong_key" | "error";
+export type RoomStatus = "expired" | "deleted" | "not_found" | "missing_key" | "wrong_key" | "insecure" | "error";
 
 const CONTENT: Record<RoomStatus, { icon: typeof Clock; title: string; text: string }> = {
   expired: {
@@ -31,6 +32,7 @@ const CONTENT: Record<RoomStatus, { icon: typeof Clock; title: string; text: str
     title: "This key doesn't open the room",
     text: "The link's key doesn't match this room, so nothing here can be read. Ask for the full link again.",
   },
+  insecure: { icon: ShieldAlert, title: INSECURE_TITLE, text: INSECURE_TEXT },
   error: {
     icon: CircleAlert,
     title: "Couldn't open this room",

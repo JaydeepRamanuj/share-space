@@ -86,6 +86,7 @@ Validated with zod in `src/lib/env.ts`. `.env.example` lists them all.
 | `DEV_ALLOW_SHORT_ROOMS` | optional | `1` allows 1-minute rooms (testing expiry); ignored when `VERCEL_ENV=production` |
 | `RATE_LIMIT_ROOM_CREATE` | optional | Rooms per IP per 10 min (default 5) |
 | `IP_HASH_SECRET` | optional | Extra secret in the daily IP hash used for rate limits (D-011) |
+| `DEV_ALLOWED_ORIGINS` | dev only | Comma-separated hosts allowed to load the dev server (e.g. a LAN IP for phone testing), read into `allowedDevOrigins` in `next.config.ts` (spec 12 §10.3) |
 | `E2E_LOCAL_DRIVERS` | tests only | `1` lets `next start` use local drivers for e2e; refused on Vercel (D-012) |
 
 Nothing secret is exposed with `NEXT_PUBLIC_`.

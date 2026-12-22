@@ -47,3 +47,31 @@ test.describe("PIN slots fit on phones (10.1)", () => {
     });
   }
 });
+
+test.describe("insecure context and phone FAQ (10.3)", () => {
+  test("without crypto.subtle, room and direct screens explain HTTPS is needed", async ({ page }) => {
+    // Simulate plain http://<lan-ip>: not a secure context, no crypto.subtle.
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "isSecureContext", { value: false });
+      Object.defineProperty(window.crypto, "subtle", { value: undefined });
+    });
+    await page.goto(`/room/${"A".repeat(22)}#${"A".repeat(43)}`);
+    await expect(page.getByTestId("room-status-insecure")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "This page needs a secure connection" })).toBeVisible();
+    await page.goto("/direct?role=guest");
+    await expect(page.getByTestId("insecure-context")).toBeVisible();
+    await page.goto("/");
+    await page.getByRole("button", { name: "Create room" }).click();
+    await expect(page.getByText(/Encryption isn't available on this connection/)).toBeVisible();
+  });
+
+  test("the FAQ opens and closes on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/how-it-works#faq");
+    const q = page.getByRole("button", { name: "Can you read my files?" });
+    await q.click();
+    await expect(q).toHaveAttribute("aria-expanded", "true");
+    await q.click();
+    await expect(q).toHaveAttribute("aria-expanded", "false");
+  });
+});

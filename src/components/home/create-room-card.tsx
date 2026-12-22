@@ -1,5 +1,6 @@
 "use client";
 
+import { encryptionUnavailable, INSECURE_TEXT } from "@/lib/secure-context";
 import { Loader2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
@@ -33,6 +34,10 @@ export function CreateRoomCard({ bounds }: { bounds: DurationBounds }) {
 
   async function onCreate() {
     if (customInvalid || busy) return;
+    if (encryptionUnavailable(window)) {
+      toast.error(INSECURE_TEXT);
+      return;
+    }
     setWorking(true);
     try {
       const { roomId } = await reserveRoom();
