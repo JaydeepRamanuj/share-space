@@ -39,3 +39,4 @@ Use the `handoff` skill (`.claude/skills/handoff/SKILL.md`). In short: copy [`TE
 | [0014](./0014-2026-12-22-phase-12-device-profile.md) | 2026-12-22 | Phase 12: On-device profile and recent rooms | Done |
 | [0015](./0015-2026-12-22-phase-13-extend-room.md) | 2026-12-22 | Phase 13: Extend room time | Done (QStash real-service check pending user) |
 | [0016](./0016-2026-12-22-phase-14-who-is-connecting.md) | 2026-12-22 | Phase 14: Who is connecting (direct transfer) | Done (real-phone check pending user) |
+| [0017](./0017-2026-12-22-phase-15-pwa.md) | 2026-12-22 | Phase 15: Installable app (PWA) | Done (real-phone install check pending user) |

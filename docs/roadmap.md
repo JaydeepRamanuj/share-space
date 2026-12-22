@@ -21,7 +21,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 12 | On-device profile and recent rooms | done | [0014](./handoffs/0014-2026-12-22-phase-12-device-profile.md) |
 | 13 | Extend room time | done (QStash real-service check pending user) | [0015](./handoffs/0015-2026-12-22-phase-13-extend-room.md) |
 | 14 | Who is connecting (direct transfer) | done (real-phone check pending user) | [0016](./handoffs/0016-2026-12-22-phase-14-who-is-connecting.md) |
-| 15 | Installable app (PWA) | todo | |
+| 15 | Installable app (PWA) | done (real-phone install check pending user) | [0017](./handoffs/0017-2026-12-22-phase-15-pwa.md) |
 
 ---
 
