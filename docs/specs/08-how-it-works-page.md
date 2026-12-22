@@ -20,7 +20,7 @@ Audience: non-technical people who want to know what happens to their files, plu
    - Why compare the 8-character code (fingerprints, someone in the middle).
    - How a file travels (16 KB pieces, in order, sender waits if receiver falls behind).
 6. **Glossary** (`#glossary`): WebRTC, Signaling, NAT, STUN, TURN, ICE, DTLS, AES-GCM, End-to-end.
-7. **FAQ** (short, accordion): Can you read my files? · What if I lose the link? · Why is there a 10 MB limit? · What happens when the timer ends? · Does direct transfer work on any network?
+7. **FAQ** (`#faq`, short, accordion; also a TOC chip "Questions"): Can you read my files? · What if I lose the link? · Why is there a 10 MB limit? · What happens when the timer ends? · Does direct transfer work on any network?
 
 ## Diagrams
 
@@ -32,5 +32,7 @@ Audience: non-technical people who want to know what happens to their files, plu
 
 - Short sentences, second person ("your phone"), no marketing claims.
 - Every claim must be true of the implementation. If an implementation detail changes, update this page in the same phase.
+
+Implementation: `src/app/how-it-works/page.tsx`, `src/components/how-it-works/` (D-038). Tests: `tests/e2e/how-it-works.spec.ts`.
 
 Mockup: `how-it-works.png`.
