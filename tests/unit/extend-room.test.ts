@@ -120,6 +120,11 @@ describe("PATCH /api/rooms/:id (extend)", () => {
     const again = extendRoomResponseSchema.parse(await (await extend(room.roomId, room.ownerToken, { addMinutes: 10 })).json());
     expect(again).toMatchObject({ expiresAt: now + 120 * MIN, extended: false });
     expect(scheduler.jobs).toEqual([]);
+    // Seconds later, the gain is under a minute: still "at the max".
+    vi.setSystemTime(now + 30_000);
+    const soon = extendRoomResponseSchema.parse(await (await extend(room.roomId, room.ownerToken, { addMinutes: 10 })).json());
+    expect(soon).toMatchObject({ expiresAt: now + 120 * MIN, extended: false });
+    expect(scheduler.jobs).toEqual([]);
     // Later, the owner can top it up to the max again.
     vi.setSystemTime(now + 30 * MIN);
     const later = extendRoomResponseSchema.parse(await (await extend(room.roomId, room.ownerToken, { addMinutes: 60 })).json());

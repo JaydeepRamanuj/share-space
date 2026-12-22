@@ -20,6 +20,9 @@ import type { Scheduler } from "./scheduler/types";
 /** Second sweep, for uploads that finished after expiry (docs/specs/06-cleanup.md). */
 export const SECOND_SWEEP_DELAY_MS = 60 * 60 * 1000;
 
+/** An extension that would add less than this changes nothing (D-053). */
+export const MIN_EXTEND_GAIN_MS = 60 * 1000;
+
 export function newRoomId(): string {
   return randomBytes(16).toString("base64url");
 }
@@ -171,7 +174,10 @@ export async function extendRoomAsOwner(
   }
   const now = Date.now();
   const target = Math.min(room.expiresAt + body.addMinutes * 60_000, now + bounds.max * 60_000);
-  if (target <= room.expiresAt) return { expiresAt: room.expiresAt, serverNow: now, extended: false };
+  // Less than a minute to gain (the room is at the max already): leave it as it is.
+  if (target - room.expiresAt < MIN_EXTEND_GAIN_MS) {
+    return { expiresAt: room.expiresAt, serverNow: now, extended: false };
+  }
   try {
     await scheduler.scheduleCleanup(roomId, target, 1);
     await scheduler.scheduleCleanup(roomId, target + SECOND_SWEEP_DELAY_MS, 2);
