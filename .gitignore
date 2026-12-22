@@ -24,3 +24,8 @@ blob-report/
 .DS_Store
 *.tsbuildinfo
 .vercel
+
+# misc (from create-next-app)
+*.pem
+npm-debug.log*
+/build

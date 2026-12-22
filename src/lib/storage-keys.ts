@@ -1,0 +1,21 @@
+/** Browser storage keys (docs/specs/02-rooms.md). */
+export const NICK_KEY = "share-space:nick";
+export const ownerKey = (roomId: string) => `share-space:owner:${roomId}`;
+/** sessionStorage: this tab already passed the nickname step for the room. */
+export const joinedKey = (roomId: string) => `share-space:joined:${roomId}`;
+
+export function readStorage(storage: "local" | "session", key: string): string | null {
+  try {
+    return (storage === "local" ? localStorage : sessionStorage).getItem(key);
+  } catch {
+    return null; // storage can be blocked (private mode, settings)
+  }
+}
+
+export function writeStorage(storage: "local" | "session", key: string, value: string) {
+  try {
+    (storage === "local" ? localStorage : sessionStorage).setItem(key, value);
+  } catch {
+    // ignore: the app still works, the value just isn't remembered
+  }
+}

@@ -1,0 +1,72 @@
+/**
+ * Every numeric limit in one place (docs/specs/00-overview.md).
+ * Shared by client and server; the server is the one that enforces them.
+ */
+
+export const KB = 1024;
+export const MB = 1024 * 1024;
+
+/** AES-GCM adds a 12-byte IV and a 16-byte tag (docs/specs/03-encryption.md). */
+export const ENCRYPTION_OVERHEAD_BYTES = 28;
+
+export const LIMITS = {
+  /** Max stored (encrypted) file size. Plaintext may be 28 bytes less. */
+  maxFileBytes: 10 * MB,
+  maxFilesPerRoom: 20,
+  maxRoomBytes: 50 * MB,
+  /** D-005 (proposed). */
+  maxTextPlaintextBytes: 500 * KB,
+  /** Text files larger than this are download-only. */
+  textPreviewCutoffBytes: 500 * KB,
+  maxMetaBytes: 4 * KB,
+  nicknameMinChars: 1,
+  nicknameMaxChars: 32,
+  feedPollMs: 3_000,
+  feedPollOfflineMs: 10_000,
+  feedPageSize: 100,
+} as const;
+
+/** Room durations (D-004, proposed). */
+export const DURATION = {
+  presets: [10, 30, 60] as const,
+  defaultMinutes: 10,
+  customMinMinutes: 5,
+  /** Overridable with ROOM_MAX_MINUTES. */
+  defaultMaxMinutes: 120,
+  /** Only with DEV_ALLOW_SHORT_ROOMS=1. */
+  devMinMinutes: 1,
+} as const;
+
+/** Room countdown turns amber below this. */
+export const EXPIRY_WARNING_MS = 2 * 60 * 1000;
+
+/** A reserved room id must be used within this time. */
+export const RESERVATION_TTL_MS = 60 * 1000;
+
+/** Redis keys outlive expiry by this much as a safety net (cleanup removes them earlier). */
+export const ROOM_KEY_GRACE_MS = 2 * 60 * 60 * 1000;
+
+/** Rate limits (docs/specs/09-security.md). `limit` is env-tunable where noted. */
+export const RATE_LIMITS = {
+  /** Reserve/create room: 5 per 10 min per IP. Env: RATE_LIMIT_ROOM_CREATE. */
+  roomCreate: { limit: 5, windowMs: 10 * 60 * 1000 },
+  /** Read room / feed: 60 per min per IP per room. */
+  roomRead: { limit: 60, windowMs: 60 * 1000 },
+} as const;
+
+export type DurationBounds = { min: number; max: number };
+
+/** True when `minutes` is an allowed room duration for the given bounds. */
+export function isAllowedDuration(minutes: number, bounds: DurationBounds): boolean {
+  return Number.isInteger(minutes) && minutes >= bounds.min && minutes <= bounds.max;
+}
+
+/** Public limits returned by GET /api/rooms/:id. */
+export function publicRoomLimits() {
+  return {
+    maxFileBytes: LIMITS.maxFileBytes,
+    maxFilesPerRoom: LIMITS.maxFilesPerRoom,
+    maxRoomBytes: LIMITS.maxRoomBytes,
+    maxTextPlaintextBytes: LIMITS.maxTextPlaintextBytes,
+  };
+}
