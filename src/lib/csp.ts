@@ -5,11 +5,13 @@
  * - Scripts: only Next.js's own, which carry the nonce ('strict-dynamic' lets them load chunks).
  * - Styles: 'unsafe-inline' (Shiki token colours and Radix positioning use inline styles).
  * - Images: same origin, `blob:` (decrypted previews) and `data:`. Remote images are blocked.
- * - connect-src: Cloudinary for direct uploads/downloads. PeerJS hosts arrive in phase 7.
+ * - connect-src: Cloudinary for direct uploads/downloads, and the PeerJS signalling server
+ *   (HTTPS + WSS origins; `peerSources`, from `peerServerCspSources`, default 0.peerjs.com).
+ *   WebRTC media/data traffic itself is not governed by CSP.
  */
 export const CSP_CONNECT_HOSTS = ["https://api.cloudinary.com", "https://res.cloudinary.com"] as const;
 
-export function buildCsp(nonce: string, opts: { dev?: boolean } = {}): string {
+export function buildCsp(nonce: string, opts: { dev?: boolean; peerSources?: readonly string[] } = {}): string {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
     // React needs eval in development only (better error stacks).
@@ -17,7 +19,7 @@ export function buildCsp(nonce: string, opts: { dev?: boolean } = {}): string {
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "blob:", "data:"],
     "font-src": ["'self'"],
-    "connect-src": ["'self'", ...CSP_CONNECT_HOSTS],
+    "connect-src": ["'self'", ...CSP_CONNECT_HOSTS, ...(opts.peerSources ?? [])],
     "media-src": ["'self'", "blob:"],
     "worker-src": ["'self'", "blob:"],
     "frame-src": ["'none'"],

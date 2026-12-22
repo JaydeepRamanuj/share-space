@@ -84,6 +84,8 @@ export const RATE_LIMITS = {
   roomDelete: { limit: 10, windowMs: 60 * 1000 },
   /** Download URL: 60 per min per IP per room. */
   download: { limit: 60, windowMs: 60 * 1000 },
+  /** ICE config for direct transfer: 30 per min per IP (each PIN or connect attempt fetches it once). */
+  ice: { limit: 30, windowMs: 60 * 1000 },
 } as const;
 
 export type DurationBounds = { min: number; max: number };

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp } from "@/lib/csp";
+import { peerServerConfig, peerServerCspSources } from "@/lib/direct/peer-server";
 
 /**
  * Per-request CSP nonce (docs/specs/09-security.md). Next.js reads the nonce from the
@@ -9,7 +10,10 @@ export function proxy(request: NextRequest) {
   const bytes = new Uint8Array(16);
   crypto.getRandomValues(bytes);
   const nonce = btoa(String.fromCharCode(...bytes));
-  const csp = buildCsp(nonce, { dev: process.env.NODE_ENV === "development" });
+  const csp = buildCsp(nonce, {
+    dev: process.env.NODE_ENV === "development",
+    peerSources: peerServerCspSources(peerServerConfig(process.env.PEER_SERVER_URL)),
+  });
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set("x-nonce", nonce);

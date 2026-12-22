@@ -34,7 +34,10 @@ const schema = z
 
     APP_BASE_URL: z.url().optional(),
     ROOM_MAX_MINUTES: positiveInt.max(24 * 60).optional(),
+    /** Extra ICE servers (TURN) as a JSON array; validated by `src/lib/server/ice.ts`. */
     ICE_SERVERS_JSON: z.string().optional(),
+    /** PeerJS signalling server, e.g. `https://peer.example.com/`. Default: the public PeerJS cloud. */
+    PEER_SERVER_URL: z.url({ protocol: /^https?$/ }).optional(),
 
     /** Allows 1-minute rooms for testing expiry. Ignored on Vercel production. */
     DEV_ALLOW_SHORT_ROOMS: flag,

@@ -1,22 +1,22 @@
-import Link from "next/link";
-import { SiteHeader } from "@/components/common/site-header";
-import { Button } from "@/components/ui/button";
+import { DirectHeader } from "@/components/direct/direct-header";
+import { DirectView } from "@/components/direct/direct-view";
+import { DirectTransferCard } from "@/components/home/direct-transfer-card";
 
 export const metadata = { title: "Direct transfer · share-space" };
 
-export default function DirectPage() {
+/** `/direct?role=host|guest` (docs/specs/10-ui.md). Without a role: pick one. */
+export default async function DirectPage({ searchParams }: PageProps<"/direct">) {
+  const { role } = await searchParams;
   return (
-    <>
-      <SiteHeader />
-      <main className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center">
-        <h1 className="text-3xl font-bold tracking-tight">Direct transfer</h1>
-        <p className="text-muted-foreground">
-          Phone to computer by PIN is coming soon. For now, create a room to share between your devices.
-        </p>
-        <Button asChild className="h-11 px-5">
-          <Link href="/">Back to home</Link>
-        </Button>
-      </main>
-    </>
+    <div className="flex min-h-dvh flex-col">
+      <DirectHeader />
+      {role === "host" || role === "guest" ? (
+        <DirectView role={role} />
+      ) : (
+        <main className="mx-auto w-full max-w-xl flex-1 px-4 py-10 md:py-16">
+          <DirectTransferCard />
+        </main>
+      )}
+    </div>
   );
 }
