@@ -25,3 +25,4 @@ Use the `handoff` skill (`.claude/skills/handoff/SKILL.md`). In short: copy [`TE
 |---|---|---|---|
 | [0001](./0001-2026-12-22-phase-0-planning.md) | 2026-12-22 | Phase 0: planning, specs, agent setup | Done |
 | [0002](./0002-2026-12-22-phase-1-scaffold-rooms.md) | 2026-12-22 | Phase 1: scaffold, drivers, create/join room with expiry | Done |
+| [0003](./0003-2026-12-22-phase-2-text-feed.md) | 2026-12-22 | Phase 2: text messages in the feed | Done |

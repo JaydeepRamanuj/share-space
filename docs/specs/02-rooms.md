@@ -30,7 +30,8 @@ Join box on home: accepts a full room link. If the pasted link has no `#key`, sh
 ```
 room:<id>          HASH  createdAt, expiresAt, accessHash, ownerHash,
                          fileCount, totalBytes, pendingBytes, pendingFiles, deleted
-room:<id>:items    LIST  JSON items, RPUSH order
+room:<id>:items    LIST  JSON items, RPUSH order (index = list position, D-018)
+room:<id>:itemids  HASH  itemId → index (idempotent POST, D-018)
 room:<id>:pending  HASH  reservationId → JSON {itemId, size, expiresAt}
 room-reserve:<id>  STRING  (60 s TTL)
 ```
@@ -54,7 +55,9 @@ type Item = {
 };
 ```
 
-`GET /items?since=n` returns items with `index >= n` and `next = lastIndex + 1`. Max 100 per response.
+`GET /items?since=n` returns `{ items, next }`: items with `index >= n` and `next = lastIndex + 1` (or `n` when there are none). Max 100 per response. Bad `since` → 400.
+
+`POST /items { id, meta, body }` (strict) returns `{ item }`: 201 when stored, 200 when that `id` was already stored (retry; the stored item is returned unchanged, D-018). Rate limit 30/min/IP/room; feed reads 120/min/IP/room (D-016).
 
 ## Validation
 

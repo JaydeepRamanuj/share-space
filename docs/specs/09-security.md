@@ -25,7 +25,8 @@ Out of scope: a malicious member of a room (anyone with the link can read and po
 | Reserve/create room | 5 per 10 min per IP |
 | Post text item | 30 per min per IP per room |
 | Sign upload | 20 per 10 min per IP per room |
-| Read feed | 60 per min per IP per room (3 s polling = 20/min) |
+| Read room meta | 60 per min per IP per room |
+| Read feed | 120 per min per IP per room (3 s polling = 20/min per device; D-016) |
 | Download URL | 60 per min per IP per room |
 
 Over limit → 429 with `Retry-After`; UI shows "Slow down a little" toast.
