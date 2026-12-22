@@ -132,8 +132,7 @@ type Wire = { send: (d: string | Uint8Array<ArrayBuffer>) => void };
 
 function pair(opts: { tamper?: (d: string | Uint8Array<ArrayBuffer>) => string | Uint8Array<ArrayBuffer> | null } = {}) {
   const lists: { a: Transfer[]; b: Transfer[] } = { a: [], b: [] };
-  let a!: TransferSession;
-  let b!: TransferSession;
+  const peers: { a?: TransferSession; b?: TransferSession } = {};
   const mk = (to: () => TransferSession): DirectChannel & Wire => ({
     send: (d) => {
       // Copy like a real data channel would, then deliver asynchronously in order.
@@ -144,8 +143,9 @@ function pair(opts: { tamper?: (d: string | Uint8Array<ArrayBuffer>) => string |
     bufferedAmount: () => 0,
     waitForDrain: () => Promise.resolve(),
   });
-  a = new TransferSession(mk(() => b), { onChange: (t) => (lists.a = [...t]) });
-  b = new TransferSession(mk(() => a), { onChange: (t) => (lists.b = [...t]) });
+  const a = new TransferSession(mk(() => peers.b as TransferSession), { onChange: (t) => (lists.a = [...t]) });
+  const b = new TransferSession(mk(() => peers.a as TransferSession), { onChange: (t) => (lists.b = [...t]) });
+  Object.assign(peers, { a, b });
   return { a, b, lists };
 }
 

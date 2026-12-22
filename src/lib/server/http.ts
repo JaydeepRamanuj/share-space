@@ -1,4 +1,5 @@
 import "server-only";
+import { unstable_rethrow } from "next/navigation";
 import type { z } from "zod";
 import { ConfigError } from "@/lib/env";
 import type { ErrorCode } from "@/lib/validation";
@@ -35,12 +36,15 @@ export function errorResponse(code: ErrorCode, message: string, headers: Record<
   return json({ error: { code, message } }, STATUS[code], headers);
 }
 
-/** Wrap a route handler: HttpError → JSON error; anything else → 500 without details. */
+/** Wrap a route handler: HttpError → JSON error; Next.js internals rethrown; anything else → 500 without details. */
 export function handle<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
     try {
       return await fn(...args);
     } catch (err) {
+      // Next.js control-flow errors (e.g. the build-time prerender bail-out of a GET that
+      // reads the request) must reach Next.js, not become a 500.
+      unstable_rethrow(err);
       if (err instanceof HttpError) return errorResponse(err.code, err.message, err.headers);
       if (err instanceof ConfigError) {
         // Config messages name variables and drivers only, never values.

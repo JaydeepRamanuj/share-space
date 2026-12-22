@@ -10,7 +10,8 @@ import {
 } from "@/lib/direct/connection";
 import { DIRECT } from "@/lib/direct/protocol";
 
-type Handler = (...args: unknown[]) => void;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the fake emitter accepts every listener shape
+type Handler = (...args: any[]) => void;
 
 class Emitter {
   private handlers = new Map<string, Handler[]>();
@@ -174,7 +175,7 @@ describe("PinHost", () => {
     const conn = new FakeConn();
     peers[0].emit("connection", conn);
     conn.becomeOpen();
-    await flush(() => last().phase === "approve" || last().phase === "waiting");
+    await flush(() => ["approve", "waiting"].includes(last().phase));
     conn.emit("data", JSON.stringify({ t: "offer", id: "a1", kind: "text", size: 2, text: "hi" }));
     expect(conn.sent).toEqual([]);
     host.approve();
@@ -192,7 +193,7 @@ describe("PinHost", () => {
     const conn = new FakeConn();
     peers[0].emit("connection", conn);
     conn.becomeOpen();
-    await flush(() => last().phase === "approve" || last().phase === "waiting");
+    await flush(() => ["approve", "waiting"].includes(last().phase));
     host.decline();
     expect(conn.closed).toBe(true);
     expect(peers[0].destroyed).toBe(true);
@@ -220,7 +221,7 @@ describe("PinHost", () => {
     const conn = new FakeConn();
     peers[0].emit("connection", conn);
     conn.becomeOpen();
-    await flush(() => last().phase === "approve" || last().phase === "waiting");
+    await flush(() => ["approve", "waiting"].includes(last().phase));
     host.approve();
     conn.emit("data", JSON.stringify({ t: "bye" }));
     await flush();
@@ -260,7 +261,7 @@ describe("PinGuest", () => {
     peers[0].emit("open");
     const conn = peers[0].outgoing[0];
     conn.becomeOpen();
-    await flush(() => last().phase === "approve" || last().phase === "waiting");
+    await flush(() => ["approve", "waiting"].includes(last().phase));
     expect(last().phase).toBe("waiting");
     // Anything but "approved" is ignored before approval.
     conn.emit("data", JSON.stringify({ t: "offer", id: "a1", kind: "text", size: 2, text: "hi" }));
@@ -282,7 +283,7 @@ describe("PinGuest", () => {
     peers[0].emit("open");
     const conn = peers[0].outgoing[0];
     conn.becomeOpen();
-    await flush(() => last().phase === "approve" || last().phase === "waiting");
+    await flush(() => ["approve", "waiting"].includes(last().phase));
     conn.emit("close");
     expect(last()).toEqual({ phase: "enter", error: MESSAGES.declined });
   });

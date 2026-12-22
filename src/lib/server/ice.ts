@@ -3,7 +3,7 @@ import { z } from "zod";
 import { peerServerConfig, type PeerServerConfig } from "@/lib/direct/peer-server";
 import { ConfigError, getEnv, type Env } from "@/lib/env";
 import { RATE_LIMITS } from "@/lib/limits";
-import { enforceRateLimit } from "./ratelimit";
+import { clientIp, enforceRateLimit } from "./ratelimit";
 import type { RoomStore } from "./room-store";
 
 /**
@@ -47,7 +47,12 @@ export function iceConfig(env: Env = getEnv()): IceConfig {
   return { iceServers: iceServersFromEnv(env.ICE_SERVERS_JSON), peer: peerServerConfig(env.PEER_SERVER_URL) };
 }
 
-export async function getIceConfig(store: RoomStore, req: Request): Promise<IceConfig> {
-  await enforceRateLimit(store, req, "ice", RATE_LIMITS.ice);
+/**
+ * The store is passed lazily: the request is read first, so at build time Next.js stops
+ * prerendering this GET before any driver (which needs runtime env) is created.
+ */
+export async function getIceConfig(getStore: () => RoomStore, req: Request): Promise<IceConfig> {
+  clientIp(req);
+  await enforceRateLimit(getStore(), req, "ice", RATE_LIMITS.ice);
   return iceConfig();
 }
