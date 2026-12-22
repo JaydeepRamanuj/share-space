@@ -10,12 +10,14 @@ export function SiteHeader() {
         <nav aria-label="Main" className="flex items-center gap-2 sm:gap-4">
           <Link
             href="/how-it-works"
-            className="rounded-md px-2 py-1 text-sm text-muted-foreground hover:text-foreground"
+            className="inline-flex h-10 items-center rounded-md px-2 text-sm whitespace-nowrap text-muted-foreground hover:text-foreground"
           >
             How it works
           </Link>
-          <Button asChild variant="outline" className="h-10 px-4">
-            <Link href="/direct">Direct transfer</Link>
+          <Button asChild variant="outline" className="h-10 px-3 sm:px-4">
+            <Link href="/direct">
+              Direct<span className="hidden sm:inline">&nbsp;transfer</span>
+            </Link>
           </Button>
         </nav>
       </div>

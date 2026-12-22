@@ -22,7 +22,7 @@ export function Logo({ className }: { className?: string }) {
   return (
     <Link
       href="/"
-      className={cn("inline-flex items-center gap-2.5 rounded-lg font-semibold tracking-tight", className)}
+      className={cn("inline-flex shrink-0 items-center gap-2.5 rounded-lg font-semibold tracking-tight whitespace-nowrap", className)}
     >
       <LogoMark />
       <span className="text-lg">share-space</span>

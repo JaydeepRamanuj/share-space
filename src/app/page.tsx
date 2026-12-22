@@ -1,4 +1,5 @@
-import { Check, Clock, KeyRound, Lock } from "lucide-react";
+import { ArrowRight, Check, Clock, KeyRound, Lock } from "lucide-react";
+import Link from "next/link";
 import { SiteHeader } from "@/components/common/site-header";
 import { CreateRoomCard } from "@/components/home/create-room-card";
 import { DirectTransferCard } from "@/components/home/direct-transfer-card";
@@ -45,6 +46,15 @@ export default function HomePage() {
             </li>
           ))}
         </ul>
+        <p className="mt-8">
+          <Link
+            href="/how-it-works"
+            className="inline-flex items-center gap-1.5 rounded-md text-brand underline-offset-4 hover:underline"
+          >
+            How it works and what happens to your data
+            <ArrowRight className="size-4" aria-hidden />
+          </Link>
+        </p>
       </main>
     </>
   );
