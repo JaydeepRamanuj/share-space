@@ -14,6 +14,8 @@ export const LIMITS = {
   maxFileBytes: 10 * MB,
   maxFilesPerRoom: 20,
   maxRoomBytes: 50 * MB,
+  /** Largest file a user can pick: the stored ciphertext adds 29 bytes. */
+  maxFilePlaintextBytes: 10 * MB - ENCRYPTION_OVERHEAD_BYTES,
   /** D-005 (proposed). */
   maxTextPlaintextBytes: 500 * KB,
   /** Text files larger than this are download-only. */
@@ -47,6 +49,12 @@ export const EXPIRY_WARNING_MS = 2 * 60 * 1000;
 /** A reserved room id must be used within this time. */
 export const RESERVATION_TTL_MS = 60 * 1000;
 
+/** An upload reservation counts against the quota for this long (docs/specs/04-files.md). */
+export const UPLOAD_RESERVATION_TTL_MS = 10 * 60 * 1000;
+
+/** Download URLs for stored files are valid this long. */
+export const DOWNLOAD_URL_TTL_MS = 5 * 60 * 1000;
+
 /** Redis keys outlive expiry by this much as a safety net (cleanup removes them earlier). */
 export const ROOM_KEY_GRACE_MS = 2 * 60 * 60 * 1000;
 
@@ -63,6 +71,12 @@ export const RATE_LIMITS = {
   feedRead: { limit: 120, windowMs: 60 * 1000 },
   /** Post text item: 30 per min per IP per room. */
   itemPost: { limit: 30, windowMs: 60 * 1000 },
+  /** Sign upload: 20 per 10 min per IP per room. */
+  signUpload: { limit: 20, windowMs: 10 * 60 * 1000 },
+  /** Verify upload: counted like a post (30 per min per IP per room). */
+  verifyUpload: { limit: 30, windowMs: 60 * 1000 },
+  /** Download URL: 60 per min per IP per room. */
+  download: { limit: 60, windowMs: 60 * 1000 },
 } as const;
 
 export type DurationBounds = { min: number; max: number };

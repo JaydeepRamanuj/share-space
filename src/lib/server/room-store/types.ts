@@ -13,16 +13,38 @@ export type RoomRecord = {
 export type NewRoom = Pick<RoomRecord, "id" | "createdAt" | "expiresAt" | "accessHash" | "ownerHash">;
 
 /** An item as stored. Its index is its position in the room's list (items are never removed one by one). */
-export type StoredItem = {
-  id: string;
-  index: number;
-  createdAt: number;
-  kind: "text";
-  meta: string;
-  body: string;
+export type StoredItem =
+  | { id: string; index: number; createdAt: number; kind: "text"; meta: string; body: string }
+  | {
+      id: string;
+      index: number;
+      createdAt: number;
+      kind: "file";
+      meta: string;
+      /** Ciphertext size in bytes, as measured by the blob store. */
+      file: { size: number };
+    };
+
+type DistributiveOmit<T, K extends keyof T> = T extends unknown ? Omit<T, K> : never;
+export type NewItem = DistributiveOmit<StoredItem, "index">;
+export type NewFileItem = Extract<NewItem, { kind: "file" }>;
+
+/** A pending upload (docs/specs/04-files.md): counts against the quota until it expires. */
+export type PendingUpload = {
+  reservationId: string;
+  itemId: string;
+  /** Declared ciphertext size. */
+  size: number;
+  expiresAt: number;
 };
 
-export type NewItem = Omit<StoredItem, "index">;
+export type QuotaLimits = { maxFiles: number; maxBytes: number };
+
+export type ReserveUploadResult = { ok: true } | { ok: false; reason: "files" | "bytes" | "duplicate" };
+
+export type CommitUploadResult =
+  | { ok: true; created: boolean; item: StoredItem }
+  | { ok: false; reason: "no_reservation" | "files" | "bytes" };
 
 export type AppendResult = { created: boolean; item: StoredItem };
 
@@ -30,7 +52,6 @@ export type RateLimitResult = { ok: true } | { ok: false; retryAfterMs: number }
 
 /**
  * Room persistence. Route handlers use only this interface (D-006).
- * Quotas and pending uploads are added in later phases.
  */
 export interface RoomStore {
   /** Reserve a room id for `ttlMs`. Returns false if the id is already reserved or used. */
@@ -48,6 +69,37 @@ export interface RoomStore {
   appendItem(roomId: string, item: NewItem, keyTtlUntil: number): Promise<AppendResult>;
   /** Items with `index >= since`, oldest first, at most `limit`. */
   listItems(roomId: string, since: number, limit: number): Promise<StoredItem[]>;
+  getItem(roomId: string, itemId: string): Promise<StoredItem | null>;
+  /**
+   * Atomically drop expired pending uploads, then reserve `upload` only if
+   * fileCount + pendingFiles < maxFiles and totalBytes + pendingBytes + size <= maxBytes.
+   * "duplicate" when the item id is already stored or pending.
+   */
+  reserveUpload(
+    roomId: string,
+    upload: PendingUpload,
+    limits: QuotaLimits,
+    now: number,
+    keyTtlUntil: number,
+  ): Promise<ReserveUploadResult>;
+  /** A live (not expired) pending upload, or null. */
+  getUpload(roomId: string, reservationId: string, now: number): Promise<PendingUpload | null>;
+  /**
+   * Atomically turn a reservation into a file item with the measured size: the reservation
+   * is removed, the quota re-checked with the real size, and fileCount/totalBytes updated.
+   * Idempotent on the item id: if it is already stored, returns it with `created: false`.
+   * On "files"/"bytes" the reservation is released.
+   */
+  commitUpload(
+    roomId: string,
+    reservationId: string,
+    item: NewFileItem,
+    limits: QuotaLimits,
+    now: number,
+    keyTtlUntil: number,
+  ): Promise<CommitUploadResult>;
+  /** Remove a reservation (no-op if it is gone). */
+  releaseUpload(roomId: string, reservationId: string): Promise<void>;
   /** Sliding-window rate limit on an opaque key. */
   rateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult>;
 }

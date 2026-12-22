@@ -88,17 +88,70 @@ export function checkItemSizes(body: PostItemBody): string | null {
 /** Upper bound for a whole POST item request (JSON quoting can double some characters). */
 export const MAX_POST_ITEM_REQUEST_BYTES = 2 * (LIMITS.maxMetaBytes + LIMITS.maxTextBodyBytes) + 1024;
 
-export const itemSchema = z
+const itemBase = {
+  id: itemIdSchema,
+  index: z.number().int().nonnegative(),
+  createdAt: z.number().int(),
+  meta: z.string(),
+};
+
+export const itemSchema = z.discriminatedUnion("kind", [
+  z.object({ ...itemBase, kind: z.literal("text"), body: z.string() }).strict(),
+  z
+    .object({
+      ...itemBase,
+      kind: z.literal("file"),
+      /** Ciphertext size (bytes) measured by the server. */
+      file: z.object({ size: z.number().int().nonnegative() }).strict(),
+    })
+    .strict(),
+]);
+export type Item = z.infer<typeof itemSchema>;
+export type FileItem = Extract<Item, { kind: "file" }>;
+
+/** Smallest valid ciphertext: an empty file still has version + IV + tag. */
+export const MIN_FILE_CIPHERTEXT_BYTES = 29;
+
+/** POST /api/rooms/:id/uploads. `size` is the ciphertext size in bytes. */
+export const signUploadBodySchema = z
   .object({
-    id: itemIdSchema,
-    index: z.number().int().nonnegative(),
-    createdAt: z.number().int(),
-    kind: z.literal("text"),
-    meta: z.string(),
-    body: z.string(),
+    itemId: itemIdSchema,
+    size: z.number().int().min(MIN_FILE_CIPHERTEXT_BYTES),
   })
   .strict();
-export type Item = z.infer<typeof itemSchema>;
+export type SignUploadBody = z.infer<typeof signUploadBodySchema>;
+
+/** Where and how the browser sends the ciphertext: multipart POST of `fields` plus `file`. */
+export const uploadTargetSchema = z
+  .object({
+    url: z.string().min(1),
+    fields: z.record(z.string(), z.string()),
+  })
+  .strict();
+export type UploadTarget = z.infer<typeof uploadTargetSchema>;
+
+export const signUploadResponseSchema = z
+  .object({
+    reservationId: z.string().regex(ROOM_ID_RE),
+    expiresAt: z.number().int(),
+    upload: uploadTargetSchema,
+  })
+  .strict();
+export type SignUploadResponse = z.infer<typeof signUploadResponseSchema>;
+
+/** POST /api/rooms/:id/uploads/verify */
+export const verifyUploadBodySchema = z
+  .object({
+    reservationId: z.string().regex(ROOM_ID_RE),
+    itemId: itemIdSchema,
+    /** Encrypted ItemMeta JSON (base64url). */
+    meta: z.string().min(1).max(LIMITS.maxMetaBytes).regex(B64URL_RE),
+  })
+  .strict();
+export type VerifyUploadBody = z.infer<typeof verifyUploadBodySchema>;
+
+/** GET /api/rooms/:id/files/:itemId */
+export const fileUrlResponseSchema = z.object({ url: z.string().min(1), expiresAt: z.number().int() }).strict();
 
 export const listItemsResponseSchema = z
   .object({ items: z.array(itemSchema), next: z.number().int().nonnegative() })

@@ -1,15 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { useFileUploads } from "@/hooks/use-file-uploads";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useCountdown } from "@/hooks/use-countdown";
 import { useRoomFeed } from "@/hooks/use-room-feed";
 import { ApiError, getRoom } from "@/lib/api-client";
 import { importRoomKey, type RoomCrypto } from "@/lib/crypto";
+import { downloadFile } from "@/lib/file-download";
 import { roomLink, takeRoomKey } from "@/lib/room-key";
 import { joinedKey, NICK_KEY, readStorage, writeStorage } from "@/lib/storage-keys";
-import type { RoomMeta } from "@/lib/validation";
+import type { Item, RoomMeta } from "@/lib/validation";
 import { DesktopComposer, PhoneComposer } from "./composer";
+import { DropOverlay } from "./drop-overlay";
 import { Feed } from "./feed";
 import type { FeedEntry } from "./feed-item";
 import { InvitePanel } from "./invite-panel";
@@ -114,28 +118,77 @@ export function RoomView({ roomId }: { roomId: string }) {
     if (rc) void load(rc, { background: true });
   }, [rc, load]);
   const feed = useRoomFeed({ rc, enabled: state.kind === "ready" && !expired, onGone });
+  const { addItems, rememberMine } = feed;
+
+  const onStored = useCallback(
+    (item: Item) => {
+      rememberMine(item.id);
+      void addItems([item]);
+    },
+    [addItems, rememberMine],
+  );
+  const uploads = useFileUploads({
+    rc,
+    nickname,
+    meta: state.kind === "ready" ? state.meta : null,
+    onStored,
+    onGone,
+  });
+
+  // Keep the storage card current: refresh room meta whenever the number of files changes.
+  const fileItemCount = feed.items.filter((i) => i.kind === "file").length;
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- background load sets state after a fetch
+    if (rc && fileItemCount > 0) void load(rc, { background: true });
+  }, [rc, fileItemCount, load]);
 
   const entries = useMemo<FeedEntry[]>(() => {
-    const sent: FeedEntry[] = feed.items.map((item) => ({
-      id: item.id,
-      nickname: item.meta?.nickname ?? "Someone",
-      mine: feed.mine.has(item.id),
-      // Server time → this device's clock.
-      createdAt: item.createdAt - clockOffsetMs,
-      text: item.meta ? item.text : null,
-      status: "sent",
-    }));
+    const sent: FeedEntry[] = feed.items.map((item) => {
+      const common = {
+        id: item.id,
+        nickname: item.meta?.nickname ?? "Someone",
+        mine: feed.mine.has(item.id),
+        // Server time → this device's clock.
+        createdAt: item.createdAt - clockOffsetMs,
+        status: "sent" as const,
+      };
+      if (item.kind === "file") {
+        const m = item.meta;
+        return {
+          ...common,
+          kind: "file" as const,
+          file: m?.fileName
+            ? { name: m.fileName, size: m.size ?? item.fileSize ?? 0, mime: m.mime ?? "application/octet-stream" }
+            : null,
+        };
+      }
+      return { ...common, kind: "text" as const, text: item.meta ? item.text : null };
+    });
     const pending: FeedEntry[] = feed.pending.map((p) => ({
       id: p.id,
       nickname: p.nickname,
       mine: true,
       createdAt: p.createdAt,
+      kind: "text",
       text: p.text,
       status: p.status,
       error: p.error,
     }));
-    return [...sent, ...pending];
-  }, [feed.items, feed.pending, feed.mine, clockOffsetMs]);
+    const uploading: FeedEntry[] = uploads.tasks.map((t) => ({
+      id: t.key,
+      nickname: t.nickname,
+      mine: true,
+      createdAt: t.createdAt,
+      kind: "file",
+      file: { name: t.fileName, size: t.size, mime: t.mime },
+      upload: { stage: t.stage, progress: t.progress, canRetry: t.canRetry },
+      status: t.stage === "failed" ? "failed" : "sending",
+      error: t.error,
+    }));
+    return [...sent, ...pending, ...uploading];
+  }, [feed.items, feed.pending, feed.mine, uploads.tasks, clockOffsetMs]);
+
+  const uploadKeys = useMemo(() => new Set(uploads.tasks.map((t) => t.key)), [uploads.tasks]);
 
   if (state.kind === "loading" || joined === null) return <RoomLoading />;
   if (state.kind === "status") {
@@ -152,6 +205,19 @@ export function RoomView({ roomId }: { roomId: string }) {
 
   const send = (text: string) => feed.send(text, nickname);
 
+  function onFiles(files: File[]) {
+    const res = uploads.addFiles(files);
+    for (const message of new Set(res.errors)) toast.error(message);
+  }
+
+  async function onDownload(entry: FeedEntry) {
+    if (!rc || entry.kind !== "file" || !entry.file) return;
+    await downloadFile(rc, entry.id, entry.file.name);
+  }
+
+  const onRetry = (id: string) => (uploadKeys.has(id) ? uploads.retry(id) : void feed.retry(id));
+  const onDiscard = (id: string) => (uploadKeys.has(id) ? uploads.discard(id) : feed.discard(id));
+
   if (!joined && !isDesktop) {
     return <NicknameScreen initialNickname={nickname} remainingMs={remainingMs} onJoin={onJoin} />;
   }
@@ -167,17 +233,19 @@ export function RoomView({ roomId }: { roomId: string }) {
             offline={feed.offline}
             compact={!isDesktop}
             nickname={joined ? nickname : ""}
-            onRetry={(id) => void feed.retry(id)}
-            onDiscard={feed.discard}
+            onRetry={onRetry}
+            onDiscard={onDiscard}
+            onDownload={onDownload}
           />
-          {isDesktop && <DesktopComposer onSend={send} disabled={!joined} />}
+          {isDesktop && <DesktopComposer onSend={send} onFiles={onFiles} disabled={!joined} />}
         </main>
         <aside aria-label="Room details" className="hidden flex-col gap-6 lg:flex">
           <InvitePanel link={link} roomId={roomId} />
           <StoragePanel meta={state.meta} />
         </aside>
       </div>
-      {!isDesktop && <PhoneComposer onSend={send} disabled={!joined} />}
+      {!isDesktop && <PhoneComposer onSend={send} onFiles={onFiles} disabled={!joined} />}
+      <DropOverlay enabled={joined} onFiles={onFiles} />
       {!joined && isDesktop && (
         <NicknameDialog initialNickname={nickname} remainingMs={remainingMs} onJoin={onJoin} />
       )}

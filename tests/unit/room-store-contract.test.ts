@@ -65,7 +65,10 @@ for (const [name, make, enabled] of drivers) {
       const all = await store.listItems(roomId, 0, 100);
       expect(all.map((i) => i.index)).toEqual([0, 1, 2, 3, 4]);
       expect(all[2]).toMatchObject({ kind: "text", meta: "m2", body: "b2", createdAt: now + 2 });
-      expect((await store.listItems(roomId, 3, 100)).map((i) => i.body)).toEqual(["b3", "b4"]);
+      expect((await store.listItems(roomId, 3, 100)).map((i) => (i.kind === "text" ? i.body : null))).toEqual([
+        "b3",
+        "b4",
+      ]);
       expect((await store.listItems(roomId, 1, 2)).map((i) => i.index)).toEqual([1, 2]);
       expect(await store.listItems(roomId, 5, 100)).toEqual([]);
       expect(await store.listItems(newId(), 0, 100)).toEqual([]);
@@ -82,6 +85,103 @@ for (const [name, make, enabled] of drivers) {
       expect(b.created).toBe(false);
       expect(b.item).toEqual(a.item);
       expect(await store.listItems(roomId, 0, 100)).toHaveLength(1);
+    });
+
+    describe("upload quota", () => {
+      const limits = { maxFiles: 3, maxBytes: 1000 };
+      async function liveRoom(store: RoomStore) {
+        const id = newId();
+        const now = Date.now();
+        await store.createRoom({ id, createdAt: now, expiresAt: now + 60_000 }, now + 120_000);
+        return { id, now, ttl: now + 120_000 };
+      }
+      const upload = (size: number, now: number, expiresIn = 60_000) => ({
+        reservationId: newId(),
+        itemId: newId(),
+        size,
+        expiresAt: now + expiresIn,
+      });
+      const fileItem = (id: string, size: number, now: number) => ({
+        id,
+        createdAt: now,
+        kind: "file" as const,
+        meta: "m",
+        file: { size },
+      });
+
+      it("reserves within limits, counts pending uploads, and refuses duplicates", async () => {
+        const store = make();
+        const { id, now, ttl } = await liveRoom(store);
+        const a = upload(400, now);
+        expect(await store.reserveUpload(id, a, limits, now, ttl)).toEqual({ ok: true });
+        expect(await store.reserveUpload(id, { ...upload(10, now), itemId: a.itemId }, limits, now, ttl)).toEqual({
+          ok: false,
+          reason: "duplicate",
+        });
+        expect(await store.reserveUpload(id, upload(601, now), limits, now, ttl)).toEqual({
+          ok: false,
+          reason: "bytes",
+        });
+        expect((await store.reserveUpload(id, upload(300, now), limits, now, ttl)).ok).toBe(true);
+        expect((await store.reserveUpload(id, upload(100, now), limits, now, ttl)).ok).toBe(true);
+        expect(await store.reserveUpload(id, upload(1, now), limits, now, ttl)).toEqual({ ok: false, reason: "files" });
+        expect(await store.getUpload(id, a.reservationId, now)).toEqual(a);
+      });
+
+      it("expired reservations stop counting", async () => {
+        const store = make();
+        const { id, now, ttl } = await liveRoom(store);
+        const a = upload(1000, now, 1_000);
+        expect((await store.reserveUpload(id, a, limits, now, ttl)).ok).toBe(true);
+        expect((await store.reserveUpload(id, upload(1, now), limits, now, ttl)).ok).toBe(false);
+        const later = now + 2_000;
+        expect(await store.getUpload(id, a.reservationId, later)).toBeNull();
+        expect((await store.reserveUpload(id, upload(1000, later), limits, later, ttl)).ok).toBe(true);
+      });
+
+      it("commits with the measured size, idempotently, and updates the room", async () => {
+        const store = make();
+        const { id, now, ttl } = await liveRoom(store);
+        const a = upload(100, now);
+        await store.reserveUpload(id, a, limits, now, ttl);
+        const res = await store.commitUpload(id, a.reservationId, fileItem(a.itemId, 120, now), limits, now, ttl);
+        expect(res).toMatchObject({ ok: true, created: true, item: { id: a.itemId, kind: "file", file: { size: 120 } } });
+        const again = await store.commitUpload(id, a.reservationId, fileItem(a.itemId, 120, now), limits, now, ttl);
+        expect(again).toMatchObject({ ok: true, created: false, item: { id: a.itemId, index: 0 } });
+        expect(await store.getRoom(id)).toMatchObject({ fileCount: 1, totalBytes: 120 });
+        expect(await store.getItem(id, a.itemId)).toMatchObject({ kind: "file", file: { size: 120 } });
+        expect(await store.getUpload(id, a.reservationId, now)).toBeNull();
+        expect(await store.getItem(id, newId())).toBeNull();
+      });
+
+      it("refuses a commit whose real size overflows the room, and releases it", async () => {
+        const store = make();
+        const { id, now, ttl } = await liveRoom(store);
+        const a = upload(500, now);
+        const b = upload(400, now);
+        await store.reserveUpload(id, a, limits, now, ttl);
+        await store.reserveUpload(id, b, limits, now, ttl);
+        // b declared 400 but stored 600: 500 pending + 600 > 1000.
+        expect(await store.commitUpload(id, b.reservationId, fileItem(b.itemId, 600, now), limits, now, ttl)).toEqual({
+          ok: false,
+          reason: "bytes",
+        });
+        expect(await store.getUpload(id, b.reservationId, now)).toBeNull();
+        expect(await store.commitUpload(id, b.reservationId, fileItem(b.itemId, 400, now), limits, now, ttl)).toEqual({
+          ok: false,
+          reason: "no_reservation",
+        });
+        expect(await store.getRoom(id)).toMatchObject({ fileCount: 0, totalBytes: 0 });
+      });
+
+      it("releaseUpload frees the quota", async () => {
+        const store = make();
+        const { id, now, ttl } = await liveRoom(store);
+        const a = upload(1000, now);
+        await store.reserveUpload(id, a, limits, now, ttl);
+        await store.releaseUpload(id, a.reservationId);
+        expect((await store.reserveUpload(id, upload(1000, now), limits, now, ttl)).ok).toBe(true);
+      });
     });
 
     it("rate limits", async () => {

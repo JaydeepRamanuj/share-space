@@ -14,8 +14,12 @@ export type FeedItem = {
   index: number;
   /** Server clock, ms. */
   createdAt: number;
+  kind: Item["kind"];
   meta: ItemMeta | null;
+  /** Text items only. */
   text: string | null;
+  /** File items only: ciphertext size measured by the server. */
+  fileSize?: number;
 };
 
 export type PendingItem = {
@@ -51,22 +55,33 @@ function readMine(roomId: string): Set<string> {
 }
 
 /** Decrypt one item. Anything that fails (wrong key, tampering, bad JSON) gives nulls. */
-async function decryptItem(rc: RoomCrypto, item: Item): Promise<FeedItem> {
-  const base = { id: item.id, index: item.index, createdAt: item.createdAt };
+export async function decryptItem(rc: RoomCrypto, item: Item): Promise<FeedItem> {
+  const base = { id: item.id, index: item.index, createdAt: item.createdAt, kind: item.kind };
+  if (item.kind === "file") {
+    const fileBase = { ...base, text: null, fileSize: item.file.size };
+    try {
+      const meta = itemMetaSchema.safeParse(JSON.parse(await decryptString(rc, item.id, "meta", item.meta)));
+      // A file item must say it is a file and carry its name.
+      if (!meta.success || meta.data.type !== "file" || !meta.data.fileName) return { ...fileBase, meta: null };
+      return { ...fileBase, meta: meta.data };
+    } catch {
+      return { ...fileBase, meta: null };
+    }
+  }
   try {
     const [metaJson, text] = await Promise.all([
       decryptString(rc, item.id, "meta", item.meta),
       decryptString(rc, item.id, "body", item.body),
     ]);
     const meta = itemMetaSchema.safeParse(JSON.parse(metaJson));
-    if (!meta.success) return { ...base, meta: null, text: null };
+    if (!meta.success || meta.data.type === "file") return { ...base, meta: null, text: null };
     return { ...base, meta: meta.data, text };
   } catch {
     return { ...base, meta: null, text: null };
   }
 }
 
-const isGone = (err: unknown) => err instanceof ApiError && [401, 404, 410].includes(err.status);
+export const isGone = (err: unknown) => err instanceof ApiError && [401, 404, 410].includes(err.status);
 
 function sendErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
@@ -254,5 +269,14 @@ export function useRoomFeed({ rc, enabled, onGone }: Options) {
     setPending((prev) => prev.filter((x) => x.id !== id));
   }, []);
 
-  return { items, pending, loaded, offline, mine, send, retry, discard };
+  /** Add items this tab just stored (e.g. a verified upload) without waiting for the next poll. */
+  const addItems = useCallback(
+    async (stored: Item[]) => {
+      if (!rc) return;
+      merge(await Promise.all(stored.map((item) => decryptItem(rc, item))));
+    },
+    [rc, merge],
+  );
+
+  return { items, pending, loaded, offline, mine, send, retry, discard, addItems, rememberMine };
 }

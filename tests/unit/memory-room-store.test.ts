@@ -46,3 +46,44 @@ describe("MemoryRoomStore", () => {
     expect((await store.rateLimit("k", 3, 10_000)).ok).toBe(true);
   });
 });
+
+describe("MemoryRoomStore upload quota under concurrency", () => {
+  const limits = { maxFiles: 20, maxBytes: 50 * 1024 * 1024 };
+  const id = () => Math.random().toString(36).slice(2);
+
+  it("never reserves more than 20 files at once", async () => {
+    const { store, now } = makeStore();
+    await store.createRoom(room("r", now()), now() + 120_000);
+    const results = await Promise.all(
+      Array.from({ length: 40 }, () =>
+        store.reserveUpload(
+          "r",
+          { reservationId: id(), itemId: id(), size: 1, expiresAt: now() + 60_000 },
+          limits,
+          now(),
+          now() + 120_000,
+        ),
+      ),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(20);
+    expect(results.filter((r) => !r.ok).every((r) => !r.ok && r.reason === "files")).toBe(true);
+  });
+
+  it("never reserves more than 50 MB at once", async () => {
+    const { store, now } = makeStore();
+    await store.createRoom(room("r", now()), now() + 120_000);
+    const size = 10 * 1024 * 1024;
+    const results = await Promise.all(
+      Array.from({ length: 8 }, () =>
+        store.reserveUpload(
+          "r",
+          { reservationId: id(), itemId: id(), size, expiresAt: now() + 60_000 },
+          limits,
+          now(),
+          now() + 120_000,
+        ),
+      ),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(5);
+  });
+});

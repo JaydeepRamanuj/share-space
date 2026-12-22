@@ -45,3 +45,16 @@ export function formatRelativeTime(thenMs: number, nowMs: number, style: "long" 
   const h = Math.floor(m / 60);
   return style === "long" ? `${h} h ago` : `${h}h`;
 }
+
+/** "512 B", "3.4 KB", "8.1 MB" */
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Short uppercase extension for the file tile: "PDF", "JPG", "FILE". */
+export function fileBadge(name: string): string {
+  const m = /\.([A-Za-z0-9]{1,8})$/.exec(name);
+  return m ? m[1].slice(0, 4).toUpperCase() : "FILE";
+}

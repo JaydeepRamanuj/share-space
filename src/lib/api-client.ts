@@ -1,8 +1,10 @@
 import type { z } from "zod";
-import type { Item, ListItemsResponse, PostItemBody } from "./validation";
+import type { Item, ListItemsResponse, PostItemBody, SignUploadResponse, UploadTarget, VerifyUploadBody } from "./validation";
 import {
   createRoomResponseSchema,
   errorResponseSchema,
+  fileUrlResponseSchema,
+  signUploadResponseSchema,
   listItemsResponseSchema,
   postItemResponseSchema,
   reserveRoomResponseSchema,
@@ -85,4 +87,78 @@ export async function postItem(auth: RoomAuth, body: PostItemBody): Promise<Item
     postItemResponseSchema,
   );
   return res.item;
+}
+
+/** Reserve quota and get signed upload parameters. `size` is the ciphertext size. */
+export function signUpload(auth: RoomAuth, body: { itemId: string; size: number }): Promise<SignUploadResponse> {
+  return request(
+    `${roomPath(auth)}/uploads`,
+    { method: "POST", headers: authHeaders(auth), body: JSON.stringify(body) },
+    signUploadResponseSchema,
+  );
+}
+
+export async function verifyUpload(auth: RoomAuth, body: VerifyUploadBody): Promise<Item> {
+  const res = await request(
+    `${roomPath(auth)}/uploads/verify`,
+    { method: "POST", headers: authHeaders(auth), body: JSON.stringify(body) },
+    postItemResponseSchema,
+  );
+  return res.item;
+}
+
+export function getFileUrl(auth: RoomAuth, itemId: string) {
+  return request(
+    `${roomPath(auth)}/files/${encodeURIComponent(itemId)}`,
+    { method: "GET", headers: authHeaders(auth) },
+    fileUrlResponseSchema,
+  );
+}
+
+/**
+ * Send ciphertext straight to blob storage (Cloudinary in production, the local dev route
+ * otherwise) as multipart `fields` + `file`, with progress from 0 to 1. Never sends the
+ * room token: the upload is authorised by the signed fields alone.
+ */
+export function uploadBlob(
+  target: UploadTarget,
+  data: Uint8Array<ArrayBuffer>,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    for (const [k, v] of Object.entries(target.fields)) form.append(k, v);
+    form.append("file", new Blob([data], { type: "application/octet-stream" }), "blob");
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", target.url);
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable && e.total > 0) onProgress(Math.min(1, e.loaded / e.total));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress(1);
+        resolve();
+      } else {
+        reject(new ApiError(xhr.status, "internal", "The upload failed. Try again."));
+      }
+    };
+    xhr.onerror = () =>
+      reject(new ApiError(0, "network", "You seem to be offline. Check your connection and try again."));
+    xhr.onabort = () => reject(new ApiError(0, "network", "Upload cancelled."));
+    signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.send(form);
+  });
+}
+
+/** Fetch a stored file's ciphertext from its short-lived URL. */
+export async function fetchBlob(url: string): Promise<Uint8Array<ArrayBuffer>> {
+  let res: Response;
+  try {
+    res = await fetch(url, { cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer" });
+  } catch {
+    throw new ApiError(0, "network", "You seem to be offline. Check your connection and try again.");
+  }
+  if (!res.ok) throw new ApiError(res.status, "internal", "Couldn't download this file. Try again.");
+  return new Uint8Array(await res.arrayBuffer());
 }

@@ -1,15 +1,101 @@
 import "server-only";
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
-import type { AppendResult, NewItem, NewRoom, RateLimitResult, RoomRecord, RoomStore, StoredItem } from "./types";
+import type {
+  AppendResult,
+  CommitUploadResult,
+  NewFileItem,
+  NewItem,
+  NewRoom,
+  PendingUpload,
+  QuotaLimits,
+  RateLimitResult,
+  ReserveUploadResult,
+  RoomRecord,
+  RoomStore,
+  StoredItem,
+} from "./types";
 
 const roomKey = (id: string) => `room:${id}`;
 const reserveKey = (id: string) => `room-reserve:${id}`;
 const itemsKey = (id: string) => `room:${id}:items`;
 const itemIdsKey = (id: string) => `room:${id}:itemids`;
+const pendingKey = (id: string) => `room:${id}:pending`;
 
 /** Stored JSON; the index is the list position, so it is not stored. */
-type ItemJson = Omit<StoredItem, "index">;
+type ItemJson = NewItem;
+
+function itemJson(item: NewItem): ItemJson {
+  return item.kind === "file"
+    ? { id: item.id, createdAt: item.createdAt, kind: "file", meta: item.meta, file: { size: item.file.size } }
+    : { id: item.id, createdAt: item.createdAt, kind: "text", meta: item.meta, body: item.body };
+}
+
+// Shared Lua: drop expired pending uploads from KEYS[2] and sum the live ones.
+// Returns files, bytes, and whether ARGV item id (passed as itemId) is among them.
+const SUM_PENDING_LUA = `
+local function sum_pending(key, now, itemId)
+  local entries = redis.call("HGETALL", key)
+  local files, bytes, dup = 0, 0, false
+  for i = 1, #entries, 2 do
+    local p = cjson.decode(entries[i + 1])
+    if tonumber(p.expiresAt) <= now then
+      redis.call("HDEL", key, entries[i])
+    else
+      if p.itemId == itemId then dup = true end
+      files = files + 1
+      bytes = bytes + tonumber(p.size)
+    end
+  end
+  return files, bytes, dup
+end
+`;
+
+// KEYS = room hash, pending hash, item ids hash.
+// ARGV = reservationId, itemId, size, now, maxFiles, maxBytes, keyTtlUntil, pending JSON.
+const RESERVE_UPLOAD_LUA = `${SUM_PENDING_LUA}
+if redis.call("EXISTS", KEYS[1]) == 0 then return "files" end
+if redis.call("HEXISTS", KEYS[3], ARGV[2]) == 1 then return "duplicate" end
+local files, bytes, dup = sum_pending(KEYS[2], tonumber(ARGV[4]), ARGV[2])
+if dup then return "duplicate" end
+local fc = tonumber(redis.call("HGET", KEYS[1], "fileCount") or "0")
+local tb = tonumber(redis.call("HGET", KEYS[1], "totalBytes") or "0")
+local size = tonumber(ARGV[3])
+if fc + files >= tonumber(ARGV[5]) then return "files" end
+if tb + bytes + size > tonumber(ARGV[6]) then return "bytes" end
+redis.call("HSET", KEYS[2], ARGV[1], ARGV[8])
+redis.call("PEXPIREAT", KEYS[2], ARGV[7])
+redis.call("HSET", KEYS[1], "pendingFiles", files + 1, "pendingBytes", bytes + size)
+return "ok"
+`;
+
+// KEYS = room hash, pending hash, items list, item ids hash.
+// ARGV = reservationId, itemId, item JSON, size, now, maxFiles, maxBytes, keyTtlUntil.
+// Returns {status, index}.
+const COMMIT_UPLOAD_LUA = `${SUM_PENDING_LUA}
+local existing = redis.call("HGET", KEYS[4], ARGV[2])
+if existing then return {"exists", tonumber(existing)} end
+local now = tonumber(ARGV[5])
+local raw = redis.call("HGET", KEYS[2], ARGV[1])
+if not raw or redis.call("EXISTS", KEYS[1]) == 0 then return {"no_reservation", 0} end
+local r = cjson.decode(raw)
+redis.call("HDEL", KEYS[2], ARGV[1])
+if r.itemId ~= ARGV[2] or tonumber(r.expiresAt) <= now then return {"no_reservation", 0} end
+local files, bytes = sum_pending(KEYS[2], now, "")
+redis.call("HSET", KEYS[1], "pendingFiles", files, "pendingBytes", bytes)
+local fc = tonumber(redis.call("HGET", KEYS[1], "fileCount") or "0")
+local tb = tonumber(redis.call("HGET", KEYS[1], "totalBytes") or "0")
+local size = tonumber(ARGV[4])
+if fc + 1 > tonumber(ARGV[6]) then return {"files", 0} end
+if tb + bytes + size > tonumber(ARGV[7]) then return {"bytes", 0} end
+local n = redis.call("RPUSH", KEYS[3], ARGV[3])
+redis.call("HSET", KEYS[4], ARGV[2], n - 1)
+redis.call("HINCRBY", KEYS[1], "fileCount", 1)
+redis.call("HINCRBY", KEYS[1], "totalBytes", size)
+redis.call("PEXPIREAT", KEYS[3], ARGV[8])
+redis.call("PEXPIREAT", KEYS[4], ARGV[8])
+return {"ok", n - 1}
+`;
 
 // KEYS[1] = items list, KEYS[2] = item id → index hash. ARGV = item id, item JSON, keyTtlUntil.
 // Returns {1, index} for a new item or {0, index} when the id was already posted.
@@ -25,7 +111,7 @@ return {1, n - 1}
 
 function parseItem(raw: unknown, index: number): StoredItem {
   const j = (typeof raw === "string" ? JSON.parse(raw) : raw) as ItemJson;
-  return { id: j.id, index, createdAt: j.createdAt, kind: j.kind, meta: j.meta, body: j.body };
+  return { ...itemJson(j), index };
 }
 
 // KEYS[1] = room hash. ARGV = keyTtlUntil, then field/value pairs.
@@ -92,7 +178,7 @@ export class UpstashRoomStore implements RoomStore {
   }
 
   async appendItem(roomId: string, item: NewItem, keyTtlUntil: number): Promise<AppendResult> {
-    const json: ItemJson = { id: item.id, createdAt: item.createdAt, kind: item.kind, meta: item.meta, body: item.body };
+    const json = itemJson(item);
     const res = (await this.redis.eval(
       APPEND_ITEM_LUA,
       [itemsKey(roomId), itemIdsKey(roomId)],
@@ -108,6 +194,84 @@ export class UpstashRoomStore implements RoomStore {
   async listItems(roomId: string, since: number, limit: number): Promise<StoredItem[]> {
     const raws = await this.redis.lrange(itemsKey(roomId), since, since + limit - 1);
     return raws.map((raw, i) => parseItem(raw, since + i));
+  }
+
+  async getItem(roomId: string, itemId: string): Promise<StoredItem | null> {
+    const index = await this.redis.hget<string | number>(itemIdsKey(roomId), itemId);
+    if (index === null || index === undefined) return null;
+    const raw = await this.redis.lindex(itemsKey(roomId), Number(index));
+    return raw === null ? null : parseItem(raw, Number(index));
+  }
+
+  async reserveUpload(
+    roomId: string,
+    upload: PendingUpload,
+    limits: QuotaLimits,
+    now: number,
+    keyTtlUntil: number,
+  ): Promise<ReserveUploadResult> {
+    const res = String(
+      await this.redis.eval(
+        RESERVE_UPLOAD_LUA,
+        [roomKey(roomId), pendingKey(roomId), itemIdsKey(roomId)],
+        [
+          upload.reservationId,
+          upload.itemId,
+          String(upload.size),
+          String(now),
+          String(limits.maxFiles),
+          String(limits.maxBytes),
+          String(keyTtlUntil),
+          JSON.stringify(upload),
+        ],
+      ),
+    );
+    if (res === "ok") return { ok: true };
+    return { ok: false, reason: res === "duplicate" ? "duplicate" : res === "bytes" ? "bytes" : "files" };
+  }
+
+  async getUpload(roomId: string, reservationId: string, now: number): Promise<PendingUpload | null> {
+    const raw = await this.redis.hget<string>(pendingKey(roomId), reservationId);
+    if (raw === null || raw === undefined) return null;
+    const p = (typeof raw === "string" ? JSON.parse(raw) : raw) as PendingUpload;
+    return p.expiresAt > now ? p : null;
+  }
+
+  async commitUpload(
+    roomId: string,
+    reservationId: string,
+    item: NewFileItem,
+    limits: QuotaLimits,
+    now: number,
+    keyTtlUntil: number,
+  ): Promise<CommitUploadResult> {
+    const json = itemJson(item);
+    const res = (await this.redis.eval(
+      COMMIT_UPLOAD_LUA,
+      [roomKey(roomId), pendingKey(roomId), itemsKey(roomId), itemIdsKey(roomId)],
+      [
+        reservationId,
+        item.id,
+        JSON.stringify(json),
+        String(item.file.size),
+        String(now),
+        String(limits.maxFiles),
+        String(limits.maxBytes),
+        String(keyTtlUntil),
+      ],
+    )) as [string, number | string];
+    const status = String(res[0]);
+    const index = Number(res[1]);
+    if (status === "ok") return { ok: true, created: true, item: { ...json, index } };
+    if (status === "exists") {
+      const raw = await this.redis.lindex(itemsKey(roomId), index);
+      return { ok: true, created: false, item: parseItem(raw, index) };
+    }
+    return { ok: false, reason: status === "files" ? "files" : status === "bytes" ? "bytes" : "no_reservation" };
+  }
+
+  async releaseUpload(roomId: string, reservationId: string): Promise<void> {
+    await this.redis.hdel(pendingKey(roomId), reservationId);
   }
 
   async rateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {

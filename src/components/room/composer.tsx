@@ -1,19 +1,42 @@
 "use client";
 
-import { ArrowRight, Plus } from "lucide-react";
-import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowRight, Plus, Upload } from "lucide-react";
+import { useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import type { SendResult } from "@/hooks/use-room-feed";
-import { KB, LIMITS } from "@/lib/limits";
+import { KB, LIMITS, MB } from "@/lib/limits";
 import { utf8Bytes } from "@/lib/validation";
 
 type Props = {
   onSend: (text: string) => Promise<SendResult>;
+  /** Files picked with the file chooser. */
+  onFiles: (files: File[]) => void;
   disabled?: boolean;
 };
+
+/** A hidden multi-file input and a function that opens it. */
+function useFilePicker(onFiles: (files: File[]) => void) {
+  const ref = useRef<HTMLInputElement>(null);
+  const input = (
+    <input
+      ref={ref}
+      type="file"
+      multiple
+      hidden
+      data-testid="file-input"
+      onChange={(e: ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(e.target.files ?? []);
+        // Reset so picking the same file again still fires a change.
+        e.target.value = "";
+        if (files.length > 0) onFiles(files);
+      }}
+    />
+  );
+  return { input, open: () => ref.current?.click() };
+}
 
 const TOO_LONG = `This message is too long (max ${LIMITS.maxTextPlaintextBytes / KB} KB). Send long text as a file.`;
 
@@ -53,6 +76,7 @@ function useComposer({ onSend, disabled }: Props) {
 export function DesktopComposer(props: Props) {
   const id = useId();
   const c = useComposer(props);
+  const picker = useFilePicker(props.onFiles);
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -80,7 +104,7 @@ export function DesktopComposer(props: Props) {
           <TabsTrigger value="snippet" disabled title="Coming soon" className="h-9 flex-none px-4">
             Code snippet
           </TabsTrigger>
-          <TabsTrigger value="file" disabled title="Coming soon" className="h-9 flex-none px-4">
+          <TabsTrigger value="file" className="h-9 flex-none px-4 data-active:bg-muted data-active:shadow-none">
             File
           </TabsTrigger>
         </TabsList>
@@ -94,7 +118,7 @@ export function DesktopComposer(props: Props) {
             onChange={(e) => c.onChange(e.target.value)}
             onKeyDown={onKeyDown}
             disabled={props.disabled}
-            placeholder="Write something"
+            placeholder="Write something, or drop files anywhere on the page"
             aria-invalid={c.error ? true : undefined}
             aria-describedby={c.error ? `${id}-error` : `${id}-hint`}
             className="max-h-72 min-h-20 resize-none border-0 bg-transparent px-3 text-base shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
@@ -113,6 +137,22 @@ export function DesktopComposer(props: Props) {
             </Button>
           </div>
         </TabsContent>
+        <TabsContent value="file" className="flex flex-col gap-2">
+          {picker.input}
+          <button
+            type="button"
+            onClick={picker.open}
+            disabled={props.disabled}
+            className="flex min-h-28 flex-col items-center justify-center gap-2 rounded-xl border border-dashed bg-muted/30 px-4 py-6 text-center transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+          >
+            <Upload className="size-5 text-caption" aria-hidden />
+            <span className="font-medium">Choose files</span>
+            <span className="text-sm text-caption">or drop them anywhere on the page</span>
+          </button>
+          <p className="px-3 text-sm text-caption">
+            Max {LIMITS.maxFileBytes / MB} MB per file. Encrypted before it leaves this device
+          </p>
+        </TabsContent>
       </Tabs>
     </form>
   );
@@ -125,6 +165,7 @@ export function DesktopComposer(props: Props) {
 export function PhoneComposer(props: Props) {
   const id = useId();
   const c = useComposer(props);
+  const picker = useFilePicker(props.onFiles);
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -143,13 +184,14 @@ export function PhoneComposer(props: Props) {
         </p>
       )}
       <div className="flex items-end gap-2">
+        {picker.input}
         <Button
           type="button"
           variant="outline"
           size="icon"
-          disabled
-          title="Snippets and files are coming soon"
-          aria-label="Add a snippet or file (coming soon)"
+          disabled={props.disabled}
+          onClick={picker.open}
+          aria-label="Add files"
           className="size-11 shrink-0 rounded-full"
         >
           <Plus aria-hidden />

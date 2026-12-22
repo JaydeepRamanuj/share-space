@@ -1,11 +1,25 @@
 import "server-only";
-import type { AppendResult, NewItem, NewRoom, RateLimitResult, RoomRecord, RoomStore, StoredItem } from "./types";
+import type {
+  AppendResult,
+  CommitUploadResult,
+  NewFileItem,
+  NewItem,
+  NewRoom,
+  PendingUpload,
+  QuotaLimits,
+  RateLimitResult,
+  ReserveUploadResult,
+  RoomRecord,
+  RoomStore,
+  StoredItem,
+} from "./types";
 
 type State = {
   reservations: Map<string, number>; // id → expires at
   rooms: Map<string, { room: RoomRecord; keyTtlUntil: number }>;
   hits: Map<string, number[]>; // rate-limit key → hit times
   items: Map<string, { items: StoredItem[]; keyTtlUntil: number }>; // room id → list
+  pending: Map<string, Map<string, PendingUpload>>; // room id → reservation id → upload
 };
 
 /**
@@ -14,7 +28,13 @@ type State = {
  */
 export class MemoryRoomStore implements RoomStore {
   constructor(
-    private readonly state: State = { reservations: new Map(), rooms: new Map(), hits: new Map(), items: new Map() },
+    private readonly state: State = {
+      reservations: new Map(),
+      rooms: new Map(),
+      hits: new Map(),
+      items: new Map(),
+      pending: new Map(),
+    },
     private readonly now: () => number = () => Date.now(),
   ) {}
 
@@ -63,6 +83,65 @@ export class MemoryRoomStore implements RoomStore {
     return list.items.slice(since, since + limit).map((i) => ({ ...i }));
   }
 
+  async getItem(roomId: string, itemId: string): Promise<StoredItem | null> {
+    const found = this.liveItems(roomId)?.items.find((i) => i.id === itemId);
+    return found ? { ...found } : null;
+  }
+
+  async reserveUpload(
+    roomId: string,
+    upload: PendingUpload,
+    limits: QuotaLimits,
+    now: number,
+    keyTtlUntil: number,
+  ): Promise<ReserveUploadResult> {
+    const room = this.liveRoom(roomId);
+    if (!room) return { ok: false, reason: "files" };
+    const pending = this.livePending(roomId, now);
+    if (this.liveItems(roomId)?.items.some((i) => i.id === upload.itemId)) return { ok: false, reason: "duplicate" };
+    if ([...pending.values()].some((p) => p.itemId === upload.itemId)) return { ok: false, reason: "duplicate" };
+    const pendingBytes = [...pending.values()].reduce((sum, p) => sum + p.size, 0);
+    if (room.fileCount + pending.size >= limits.maxFiles) return { ok: false, reason: "files" };
+    if (room.totalBytes + pendingBytes + upload.size > limits.maxBytes) return { ok: false, reason: "bytes" };
+    pending.set(upload.reservationId, { ...upload });
+    this.state.pending.set(roomId, pending);
+    void keyTtlUntil; // the memory driver drops pending uploads with the room
+    return { ok: true };
+  }
+
+  async getUpload(roomId: string, reservationId: string, now: number): Promise<PendingUpload | null> {
+    const p = this.livePending(roomId, now).get(reservationId);
+    return p ? { ...p } : null;
+  }
+
+  async commitUpload(
+    roomId: string,
+    reservationId: string,
+    item: NewFileItem,
+    limits: QuotaLimits,
+    now: number,
+    keyTtlUntil: number,
+  ): Promise<CommitUploadResult> {
+    const existing = this.liveItems(roomId)?.items.find((i) => i.id === item.id);
+    if (existing) return { ok: true, created: false, item: { ...existing } };
+    const room = this.liveRoom(roomId);
+    const pending = this.livePending(roomId, now);
+    const reservation = pending.get(reservationId);
+    if (!room || !reservation || reservation.itemId !== item.id) return { ok: false, reason: "no_reservation" };
+    pending.delete(reservationId);
+    const otherPendingBytes = [...pending.values()].reduce((sum, p) => sum + p.size, 0);
+    if (room.fileCount + 1 > limits.maxFiles) return { ok: false, reason: "files" };
+    if (room.totalBytes + otherPendingBytes + item.file.size > limits.maxBytes) return { ok: false, reason: "bytes" };
+    const res = await this.appendItem(roomId, item, keyTtlUntil);
+    room.fileCount += 1;
+    room.totalBytes += item.file.size;
+    return { ok: true, created: res.created, item: res.item };
+  }
+
+  async releaseUpload(roomId: string, reservationId: string): Promise<void> {
+    this.state.pending.get(roomId)?.delete(reservationId);
+  }
+
   async rateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
     const t = this.now();
     const hits = (this.state.hits.get(key) ?? []).filter((h) => h > t - windowMs);
@@ -94,6 +173,17 @@ export class MemoryRoomStore implements RoomStore {
       return null;
     }
     return entry;
+  }
+
+  /** Pending uploads of a live room, with expired ones dropped (lazy release). */
+  private livePending(roomId: string, now: number): Map<string, PendingUpload> {
+    const pending = this.state.pending.get(roomId) ?? new Map<string, PendingUpload>();
+    if (!this.liveRoom(roomId)) {
+      this.state.pending.delete(roomId);
+      return new Map();
+    }
+    for (const [id, p] of pending) if (p.expiresAt <= now) pending.delete(id);
+    return pending;
   }
 
   /** Test helper: everything the store holds (used to check it holds no plaintext). */

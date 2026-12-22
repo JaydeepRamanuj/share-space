@@ -31,6 +31,7 @@ export function Feed({
   nickname,
   onRetry,
   onDiscard,
+  onDownload,
 }: {
   entries: FeedEntry[];
   loaded: boolean;
@@ -39,6 +40,7 @@ export function Feed({
   nickname: string;
   onRetry: (id: string) => void;
   onDiscard: (id: string) => void;
+  onDownload: (entry: FeedEntry) => Promise<void>;
 }) {
   const now = useNow(15_000);
   const atBottomRef = useRef(true);
@@ -114,8 +116,13 @@ export function Feed({
             entry={e}
             now={now}
             compact={compact}
-            onRetry={e.status === "failed" ? () => onRetry(e.id) : undefined}
+            onRetry={
+              e.status === "failed" && !(e.kind === "file" && e.upload && !e.upload.canRetry)
+                ? () => onRetry(e.id)
+                : undefined
+            }
             onDiscard={e.status === "failed" ? () => onDiscard(e.id) : undefined}
+            onDownload={e.kind === "file" && e.status === "sent" && e.file ? () => onDownload(e) : undefined}
           />
         ))}
       </div>
