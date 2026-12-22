@@ -82,6 +82,10 @@ Validated with zod in `src/lib/env.ts`. `.env.example` lists them all.
 | `ROOM_MAX_MINUTES` | optional | Default 120 |
 | `ICE_SERVERS_JSON` | optional | Extra STUN/TURN servers; default public STUN |
 | `TURN_*` | optional | If a TURN provider with short-lived credentials is used |
+| `DEV_ALLOW_SHORT_ROOMS` | optional | `1` allows 1-minute rooms (testing expiry); ignored when `VERCEL_ENV=production` |
+| `RATE_LIMIT_ROOM_CREATE` | optional | Rooms per IP per 10 min (default 5) |
+| `IP_HASH_SECRET` | optional | Extra secret in the daily IP hash used for rate limits (D-011) |
+| `E2E_LOCAL_DRIVERS` | tests only | `1` lets `next start` use local drivers for e2e; refused on Vercel (D-012) |
 
 Nothing secret is exposed with `NEXT_PUBLIC_`.
 
@@ -93,7 +97,7 @@ All room routes except create require `Authorization: Bearer <accessToken>` (fro
 |---|---|---|---|
 | `POST /api/rooms/reserve` | | `201 { roomId }` (valid 60 s) | 429 |
 | `POST /api/rooms` | `{ roomId, durationMinutes, accessHash, ownerHash }` | `201 { roomId, expiresAt }` | 400, 409, 429 |
-| `GET /api/rooms/:id` | | `{ expiresAt, createdAt, fileCount, totalBytes, limits }` | 401, 404, 410 |
+| `GET /api/rooms/:id` | | `{ roomId, expiresAt, createdAt, fileCount, totalBytes, limits, serverNow }` (D-013) | 401, 404, 410, 429 |
 | `DELETE /api/rooms/:id` | header `X-Owner-Token` | `204` | 401, 403, 404, 410 |
 | `GET /api/rooms/:id/items?since=n` | | `{ items, next }` | 401, 404, 410 |
 | `POST /api/rooms/:id/items` | `{ id, meta, body }` (ciphertext) | `201 { item }` | 400, 401, 410, 413, 429 |

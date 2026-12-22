@@ -21,6 +21,10 @@ Each agent session does one roadmap phase (or a clearly named part of one).
 3. **Decide**: when the specs don't cover something, pick the simplest option that fits them, record it in `docs/decisions.md` (Proposed if the user hasn't confirmed), and keep going. Stop only for things that are genuinely the user's call.
 4. **Finish**: use the `handoff` skill (`.claude/skills/handoff/SKILL.md`): verify → update docs → new handoff file → commit → push → start next session. Do this also when you must stop mid-phase.
 
+## Next.js version
+
+Next.js 16 (App Router, Cache Components on). APIs differ from older versions: check `node_modules/next/dist/docs/` before using an unfamiliar API (see `AGENTS.md`).
+
 ## Commands
 
 npm only (D-002).

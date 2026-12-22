@@ -7,7 +7,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | Phase | Title | Status | Handoff |
 |---|---|---|---|
 | 0 | Planning, specs, agent setup | done | [0001](./handoffs/0001-2026-12-22-phase-0-planning.md) |
-| 1 | Scaffold, drivers, create/join room with expiry | todo | |
+| 1 | Scaffold, drivers, create/join room with expiry | done | [0002](./handoffs/0002-2026-12-22-phase-1-scaffold-rooms.md) |
 | 2 | Text messages in the feed | todo | |
 | 3 | Encryption | todo | |
 | 4 | Files: upload, download, limits | todo | |

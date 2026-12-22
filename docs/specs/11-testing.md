@@ -17,9 +17,9 @@ Everything except direct transfer's PeerJS signaling works offline. Data disappe
 | `npm run dev` | Dev server |
 | `npm run build` | Production build (must pass every phase) |
 | `npm run lint` | ESLint |
-| `npm run typecheck` | `tsc --noEmit` |
+| `npm run typecheck` | `next typegen && tsc --noEmit` (route types such as `PageProps` are generated) |
 | `npm test` | Vitest unit tests |
-| `npm run test:e2e` | Playwright against `npm run build && npm start` with local drivers |
+| `npm run test:e2e` | Playwright against `npm run build && next start` with local drivers (`E2E_LOCAL_DRIVERS=1`, D-012); always starts its own server. Add `--trace off` |
 | `npm run check` | lint + typecheck + test + build (run before every handoff) |
 
 Playwright: the environment has Chromium preinstalled; don't run `playwright install`. Run with `--trace off` unless debugging.
