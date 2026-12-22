@@ -25,6 +25,8 @@ export function JoinRoomForm() {
       return;
     }
     setError(null);
+    // Clear the field: this page stays mounted (hidden) after navigating, and the link holds the key.
+    setValue("");
     router.push(`/room/${parsed.roomId}#${parsed.key}`);
   }
 

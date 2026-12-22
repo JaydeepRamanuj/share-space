@@ -2,7 +2,7 @@
 
 import { Loader2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,14 +21,19 @@ export function CreateRoomCard({ bounds }: { bounds: DurationBounds }) {
   const customId = useId();
   const [choice, setChoice] = useState<string>(String(DURATION.defaultMinutes));
   const [custom, setCustom] = useState("15");
-  const [busy, setBusy] = useState(false);
+  const [working, setWorking] = useState(false);
+  // The navigation runs in a transition, so its pending state ends on its own. A plain flag
+  // left `true` after router.push stays stuck: Next.js keeps this page mounted while hidden
+  // and shows it again on the way back (docs/specs/12-v2-improvements.md §10.2).
+  const [navigating, startNavigation] = useTransition();
+  const busy = working || navigating;
 
   const minutes = choice === "custom" ? Number(custom) : Number(choice);
   const customInvalid = choice === "custom" && !isAllowedDuration(minutes, bounds);
 
   async function onCreate() {
     if (customInvalid || busy) return;
-    setBusy(true);
+    setWorking(true);
     try {
       const { roomId } = await reserveRoom();
       // The room key lives only in the link fragment, which browsers never send to servers.
@@ -42,10 +47,11 @@ export function CreateRoomCard({ bounds }: { bounds: DurationBounds }) {
       await createRoom({ roomId, durationMinutes: minutes, accessHash, ownerHash });
       writeStorage("local", ownerKey(roomId), ownerToken);
       if (readStorage("local", NICK_KEY)) writeStorage("session", joinedKey(roomId), "1");
-      router.push(`/room/${roomId}#${key}`);
+      startNavigation(() => router.push(`/room/${roomId}#${key}`));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not create the room. Try again.");
-      setBusy(false);
+    } finally {
+      setWorking(false);
     }
   }
 

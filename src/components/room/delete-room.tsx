@@ -44,6 +44,8 @@ export function DeleteRoomDialog({
         return;
       }
       toast.error(err instanceof ApiError ? err.message : "Couldn't delete the room. Try again.");
+    } finally {
+      // Reset on every path: a hidden (kept-mounted) room view must not come back busy.
       setBusy(false);
     }
   }
