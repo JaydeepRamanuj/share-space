@@ -59,3 +59,4 @@ Accounts, friend lists, files over 10 MB, room passwords, view-only rooms, remov
 | [09-security](./09-security.md) | Threat model, headers, rate limits |
 | [10-ui](./10-ui.md) | Design tokens, components, screens |
 | [11-testing](./11-testing.md) | Test strategy and local development |
+| [12-v2-improvements](./12-v2-improvements.md) | Phases 10–15: phone fixes, snippets, on-device profile, extend time, who is connecting, PWA |

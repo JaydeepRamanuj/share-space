@@ -16,6 +16,12 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 7 | Direct transfer | done (manual phone on mobile data ↔ computer test pending user) | [0008](./handoffs/0008-2026-12-22-phase-7-direct-transfer.md) |
 | 8 | "How it works" page | done | [0009](./handoffs/0009-2026-12-22-phase-8-how-it-works.md) |
 | 9 | Hardening, accessibility, deploy readiness | done (deploy and real-service checks pending user) | [0010](./handoffs/0010-2026-12-22-phase-9-hardening.md) |
+| 10 | Phone fixes and small UI bugs | todo | |
+| 11 | Markdown and code snippets | todo | |
+| 12 | On-device profile and recent rooms | todo | |
+| 13 | Extend room time | todo | |
+| 14 | Who is connecting (direct transfer) | todo | |
+| 15 | Installable app (PWA) | todo | |
 
 ---
 
@@ -103,3 +109,57 @@ Specs: [09](./specs/09-security.md), [11](./specs/11-testing.md)
 Tasks: security review, header check, rate-limit tuning, accessibility pass (keyboard, screen reader labels, contrast), error boundaries, README with setup and deploy steps (Vercel + Upstash + Cloudinary + QStash), production env validation, final "Done when" walkthrough from [spec 00](./specs/00-overview.md).
 
 Acceptance: all "Done when" items verified or listed as pending user checks with exact steps.
+
+---
+
+# v2 improvements (phases 10–15)
+
+Planned 2026-12-22 from the user's phone testing ([handoff 0011](./handoffs/0011-2026-12-22-v2-planning.md)). All in [spec 12](./specs/12-v2-improvements.md). Decisions D-043 to D-049. One phase per session; a phase may span sessions (handoff says "continued").
+
+## Phase 10: Phone fixes and small UI bugs
+
+Specs: [12 §Phase 10](./specs/12-v2-improvements.md#phase-10-phone-fixes-and-small-ui-bugs)
+
+Tasks: PIN slots fit at 360 px; reset busy states that end in navigation (Create room stuck after delete → home); `DEV_ALLOWED_ORIGINS` + secure-context guard screen + README "Test on your phone"; image preview on the sender's side in direct transfer; compact connectors in the How it works diagrams below `sm`.
+
+Acceptance: no horizontal scroll on `/direct?role=guest` at 360 and 390 px; create → delete → home leaves Create enabled (e2e); FAQ opens at a phone viewport (e2e); insecure context shows the guard screen (unit); sender sees the image preview (e2e); diagrams reviewed at 360 px; `npm run check` and e2e pass.
+
+## Phase 11: Markdown and code snippets
+
+Specs: [12 §Phase 11](./specs/12-v2-improvements.md#phase-11-markdown-and-code-snippets)
+
+Tasks: Markdown snippet language rendered with the safe markdown view; paste detection of markdown on the sender; highlight.js (core + snippet languages, lazy) for language auto-detection; Shiki stays the renderer.
+
+Acceptance: pasted markdown is sent as a Markdown snippet and previews on the other device; pasted TypeScript is detected and highlighted on the other device (e2e); detection fixtures pass (unit); the room page's first-load JS does not grow (highlight.js lazy).
+
+## Phase 12: On-device profile and recent rooms
+
+Specs: [12 §Phase 12](./specs/12-v2-improvements.md#phase-12-on-device-profile-and-recent-rooms)
+
+Tasks: IndexedDB store (profile, rooms, settings) with migration from localStorage; "Your rooms" on home (live + past, Forget, Clear); remember-rooms switch on by default; "Your info on this device" panel (name, initials/emoji avatar, clear all) with clear on-device wording; avatar in encrypted item meta; How it works entry.
+
+Acceptance: e2e: created and joined rooms appear on home and open; Forget and remember-off remove them; avatar shows on another device; the server never receives name, avatar or keys (unit check of request bodies); store unit tests pass.
+
+## Phase 13: Extend room time
+
+Specs: [12 §Phase 13](./specs/12-v2-improvements.md#phase-13-extend-room-time)
+
+Tasks: owner-only `PATCH /api/rooms/:id`; atomic expiry + TTL update in both RoomStore drivers; reschedule cleanup; `expiresAt` in the feed response; "Extend time" dialog in the owner menu and the expiring-soon banner.
+
+Acceptance: route unit tests (auth matrix, bounds, TTLs, reschedule, no effect on expired/deleted rooms); e2e: owner extends and the other device's countdown grows; QStash real-service check listed for the user.
+
+## Phase 14: Who is connecting (direct transfer)
+
+Specs: [12 §Phase 14](./specs/12-v2-improvements.md#phase-14-who-is-connecting-direct-transfer)
+
+Tasks: guest `hello` with OS/browser/device type; host reads the peer IP from ICE stats and classifies it; approval screen shows them with the "can be faked" note; guest-side disclosure; How it works updates. No location.
+
+Acceptance: unit tests (UA parsing, IP classification, schema); e2e: approval screen shows browser and OS; How it works statements match.
+
+## Phase 15: Installable app (PWA)
+
+Specs: [12 §Phase 15](./specs/12-v2-improvements.md#phase-15-installable-app-pwa)
+
+Tasks: manifest and icons; hand-written service worker (static cache-first, navigations network-first, offline page, never cache API/room); install banner (Chromium) and iOS hint; "new version" toast with reload; optional Web Share Target.
+
+Acceptance: e2e: manifest valid, worker registers on the production build, `/api/*` not cached, update toast on a waiting worker; Lighthouse best practices 100; installability checked on a real phone (pending user).
