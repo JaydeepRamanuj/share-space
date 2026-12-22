@@ -75,6 +75,9 @@ test("PIN → approve → files and text both ways, hashes match", async ({ brow
   const gotPng = guest.page.locator('[data-testid="transfer"][data-direction="in"]').filter({ hasText: "dot.png" });
   await expect(gotPng).toHaveAttribute("data-status", "done", { timeout: 20_000 });
   await expect(gotPng.getByRole("img", { name: "dot.png" })).toBeVisible();
+  // The sender previews its own image too (spec 12 §10.4).
+  const sentPng = host.page.locator('[data-testid="transfer"][data-direction="out"]').filter({ hasText: "dot.png" });
+  await expect(sentPng.getByRole("img", { name: "dot.png" })).toBeVisible();
   const [dl2] = await Promise.all([guest.page.waitForEvent("download"), gotPng.getByRole("button", { name: "Save dot.png" }).click()]);
   expect(sha256(await readFile(await dl2.path()))).toBe(sha256(png));
 

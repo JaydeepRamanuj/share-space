@@ -85,9 +85,18 @@ export function TransferItem({
           className="mt-3 h-1.5 [&>[data-slot=progress-indicator]]:bg-brand"
         />
       )}
-      {t.status === "done" && t.blob && PREVIEWABLE.test(t.blob.type) && <ImagePreview blob={t.blob} name={t.name} />}
+      {showPreview(t) && t.blob && <ImagePreview blob={t.blob} name={t.name} />}
     </li>
   );
+}
+
+/**
+ * Received images preview once verified. The sender previews its own image from the start
+ * (spec 12 §10.4), unless the send was cancelled. Same image types on both sides (D-035).
+ */
+function showPreview(t: Transfer): boolean {
+  if (t.kind !== "file" || !t.blob || !PREVIEWABLE.test(t.blob.type)) return false;
+  return t.direction === "in" ? t.status === "done" : t.status !== "cancelled";
 }
 
 function subtitle(t: Transfer, from: string): string {

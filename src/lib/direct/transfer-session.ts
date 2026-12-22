@@ -28,7 +28,10 @@ export type Transfer = {
   status: TransferStatus;
   /** Text transfers: the text (both directions). */
   text?: string;
-  /** Received files: the verified bytes. */
+  /**
+   * Received files: the verified bytes. Sent files: the user's own file, kept only so the
+   * sender sees the same image preview (spec 12 §10.4). Never re-sent or re-read otherwise.
+   */
   blob?: Blob;
   error?: string;
   createdAt: number;
@@ -72,6 +75,7 @@ export class TransferSession {
       name: file.name.slice(0, 255) || "file",
       mime: file.type ? file.type.slice(0, 255) : undefined,
       size: file.size,
+      blob: file,
     });
     this.queue.push({ transfer, file });
     void this.pump();
