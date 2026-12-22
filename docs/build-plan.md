@@ -89,7 +89,7 @@ src/
 ### Direct transfer (PeerJS)
 - Phone creates a Peer with id `share-space-<6-digit PIN>`; on `unavailable-id` it picks a new PIN (collision handling). PIN rotates after 2 minutes.
 - PC enters the PIN and connects. The phone gets an approval dialog; nothing is sent until it approves.
-- Short code on both screens: derived from both DTLS fingerprints in the SDP (sorted, hashed → 4 digits or 3 words). Matching codes mean no one in the middle, including the PeerJS server.
+- Short code on both screens: derived from both DTLS fingerprints in the SDP (sorted, hashed → 8 alphanumeric characters shown as `XXXX-XXXX`, using an alphabet without look-alikes such as 0/O and 1/I). Matching codes mean no one in the middle, including the PeerJS server.
 - After the first connection the phone rejects others and unregisters the PIN (`peer.disconnect()` keeps the live connection).
 - Data: binary channel, small JSON header per item, then 16 KB chunks with `bufferedAmountLowThreshold` backpressure; receiver reassembles into a Blob.
 - ICE servers: default public STUN; configurable through `/api/ice`, so TURN credentials can be short-lived instead of baked into the client bundle.
@@ -101,7 +101,7 @@ Each step: implement → `npm run lint && npm run build` → manual test on two 
 ### Step 1: Project setup, create/join room with expiry
 - `create-next-app` (TypeScript, App Router, Tailwind, `src/`), `shadcn init`, add base components. Use shadcn `Select`, `RadioGroup` etc. from the start.
 - Env schema with zod (`UPSTASH_REDIS_REST_URL/TOKEN`, later Cloudinary and QStash vars); `.env.example`.
-- Redis client, `POST /api/rooms` (30/60 min via shadcn toggle), `GET /api/rooms/[id]`, expiry checks, rate limit on create.
+- Redis client, `POST /api/rooms` (duration picked with a shadcn toggle group; a 10-minute option is available while testing, see open questions for production choices), `GET /api/rooms/[id]`, expiry checks, rate limit on create.
 - Room page: nickname prompt (Dialog), countdown, share link + QR code (`qrcode.react`), "room expired / not found" states.
 - The API takes an `Authorization` header from day one (no-op check until step 3), so routes do not change shape later.
 - **Test:** create on desktop, open via QR on phone, both see the same countdown; after expiry both get the expired screen and the API returns 410.
@@ -132,11 +132,20 @@ Each step: implement → `npm run lint && npm run build` → manual test on two 
 ### Step 6: Automatic cleanup and owner delete
 - QStash scheduling on create, `/api/cleanup` with signature verification, shared `cleanupRoom()`.
 - Owner "Delete room" (AlertDialog) visible only when the owner token is present.
-- **Test:** a short-expiry room (dev-only 2-minute option) has its Cloudinary folder and Redis keys gone after expiry; an unsigned or forged call to `/api/cleanup` gets 401; owner delete removes everything immediately and other members see "room deleted".
+- **Test:** a 10-minute test room has its Cloudinary folder and Redis keys gone after expiry; an unsigned or forged call to `/api/cleanup` gets 401; owner delete removes everything immediately and other members see "room deleted".
 
 ### Step 7: Direct transfer
 - PIN screen (phone) / entry screen (PC), approval dialog, SAS code, chunked transfer with progress, text/snippet/file support, `/api/ice`.
 - **Test:** phone on mobile data, PC on Wi-Fi. If the connection fails with STUN only, report that TURN is needed (and recommend a provider). Also check that a second PC entering the same PIN is refused and that the PIN expires after 2 minutes.
+
+### Step 8: "How it works" page
+- Static page at `/how-it-works`, linked from the header, the home page and the direct-transfer screens.
+- Sections: using rooms (4 steps), using direct transfer (4 steps), what happens to your data (encryption diagram and room link anatomy), WebRTC with signaling, STUN, direct vs TURN-relayed paths, why the 8-character code matters, how a file is chunked, and a glossary.
+- Diagrams built from HTML/CSS and inline SVG icons (no images), so they stay responsive and match the theme.
+- **Test:** readable on phone and desktop; every link in the page's table of contents scrolls to its section.
+
+## UI direction
+Mockups (home, room on computer and phone, direct transfer on phone and computer, "How it works") are on a design canvas for review before building. Look: neutral zinc palette with one teal accent, Geist and Geist Mono type, white cards with thin borders, and large touch targets on phone. Built with shadcn components (ToggleGroup, Tabs, Select, Dialog, AlertDialog, InputOTP for the PIN, Progress, Sonner).
 
 ## 5. Accounts and setup you'll need
 - Upstash: Redis database + QStash (token and current/next signing keys).
@@ -144,8 +153,11 @@ Each step: implement → `npm run lint && npm run build` → manual test on two 
 - Vercel project linked to this repo, with the env vars above.
 - Later, maybe: a TURN provider.
 
-## 6. Open questions
-1. **Max text item length**: proposal 100 KB plaintext for text/snippets (longer content should be a file).
-2. **Package manager**: pnpm or npm?
-3. **Short code format**: 4 digits or 3 words?
-4. **Dev-only short room expiry** (e.g. 2 min) behind an env flag to test cleanup: OK?
+## 6. Decisions
+- Package manager: **npm**.
+- Direct-transfer security code: **8 alphanumeric characters**.
+- Room duration: **10 minutes while testing**; production lets the user choose.
+
+## 7. Open questions
+1. **Max text item length**: answer was "500 1 MB"; needs confirming (see chat).
+2. **Production durations**: fixed choices (for example 10 min / 30 min / 1 h) or any value up to a maximum?
