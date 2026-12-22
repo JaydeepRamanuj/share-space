@@ -11,13 +11,22 @@ const allowedDevOrigins = (process.env.DEV_ALLOWED_ORIGINS ?? "")
   .map((h) => h.trim())
   .filter(Boolean);
 
+/**
+ * Build version for the service worker URL (/sw.js?v=…): a new value per deploy makes browsers
+ * install the new worker, which triggers the "new version" toast (Phase 15). Not secret.
+ */
+const appVersion = (process.env.VERCEL_GIT_COMMIT_SHA ?? Date.now().toString(36)).slice(0, 12);
+
 const nextConfig: NextConfig = {
   allowedDevOrigins,
+  env: { NEXT_PUBLIC_APP_VERSION: appVersion },
   // docs/specs/09-security.md. The CSP (with a per-request nonce) is set in src/proxy.ts.
   async headers() {
     return [
       { source: "/:path*", headers: [...SECURITY_HEADERS] },
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
+      // The worker script must never come from the HTTP cache, or updates are missed.
+      { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
     ];
   },
   cacheComponents: true,

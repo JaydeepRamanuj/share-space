@@ -2,6 +2,7 @@ import { ArrowRight, Check, Clock, KeyRound, Lock } from "lucide-react";
 import Link from "next/link";
 import { SiteHeader } from "@/components/common/site-header";
 import { CreateRoomCard } from "@/components/home/create-room-card";
+import { InstallBanner } from "@/components/home/install-banner";
 import { DirectTransferCard } from "@/components/home/direct-transfer-card";
 import { YourRoomsCard } from "@/components/home/your-rooms-card";
 import { getDurationBounds } from "@/lib/env";
@@ -30,6 +31,8 @@ export default function HomePage() {
             Text, code and files. Encrypted in your browser, deleted automatically when the timer runs out.
           </p>
         </div>
+
+        <InstallBanner />
 
         <div className="mt-12 grid gap-6 sm:mt-16 lg:grid-cols-2">
           <CreateRoomCard bounds={bounds} />

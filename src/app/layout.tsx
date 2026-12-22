@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { Geist, Geist_Mono } from "next/font/google";
+import { PwaManager } from "@/components/common/pwa-manager";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -21,6 +22,8 @@ export const metadata: Metadata = {
     "Share text, code and files between your devices and friends. End-to-end encrypted, no accounts, deleted when the timer runs out.",
   // Room links carry the key in the fragment; never send a referrer.
   referrer: "no-referrer",
+  appleWebApp: { capable: true, title: "share-space", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {
@@ -43,6 +46,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster theme="light" position="top-center" />
+        <PwaManager />
       </body>
     </html>
   );
