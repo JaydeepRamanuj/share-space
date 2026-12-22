@@ -12,11 +12,11 @@ import { setRoomStoreForTests } from "@/lib/server/room-store";
 import { MemoryRoomStore } from "@/lib/server/room-store/memory";
 import { POST as reservePOST } from "@/app/api/rooms/reserve/route";
 import { POST as createPOST } from "@/app/api/rooms/route";
-import { GET as roomGET } from "@/app/api/rooms/[roomId]/route";
+import { DELETE as roomDELETE, GET as roomGET } from "@/app/api/rooms/[roomId]/route";
 import { POST as uploadsPOST } from "@/app/api/rooms/[roomId]/uploads/route";
 import { POST as verifyPOST } from "@/app/api/rooms/[roomId]/uploads/verify/route";
 import { GET as filesGET } from "@/app/api/rooms/[roomId]/files/[itemId]/route";
-import { GET as itemsGET } from "@/app/api/rooms/[roomId]/items/route";
+import { GET as itemsGET, POST as itemsPOST } from "@/app/api/rooms/[roomId]/items/route";
 import { roomSecrets, tokens } from "./room-auth";
 
 let store: MemoryRoomStore;
@@ -252,5 +252,33 @@ describe("Cloudinary driver", () => {
     expect(await c.stat(roomId, itemId)).toEqual({ bytes: 1234 });
     const [calledUrl] = fetchImpl.mock.calls[0] as unknown as [string];
     expect(calledUrl).toBe(`https://api.cloudinary.com/v1_1/demo/resources/raw/authenticated/drop/${roomId}/${itemId}`);
+  });
+});
+
+describe("every room route without the token (spec 09 checklist)", () => {
+  it("refuses each one with 401 and changes nothing", async () => {
+    const roomId = await newRoom();
+    const { itemId } = await uploadFile(roomId, 100);
+    const p = params({ roomId });
+    const pi = params({ roomId, itemId });
+    const body = JSON.stringify({ itemId: newId(), size: 10 });
+    const calls: Array<[string, () => Promise<Response>]> = [
+      ["GET room", () => roomGET(req(`/api/rooms/${roomId}/`, { token: null }), p)],
+      ["DELETE room", () => roomDELETE(req(`/api/rooms/${roomId}/`, { method: "DELETE", token: null }), p)],
+      ["GET items", () => itemsGET(req(`/api/rooms/${roomId}/items`, { token: null }), p)],
+      ["POST item", () => itemsPOST(req(`/api/rooms/${roomId}/items`, { method: "POST", body: "{}", token: null }), p)],
+      ["POST upload", () => uploadsPOST(req(`/api/rooms/${roomId}/uploads`, { method: "POST", body, token: null }), p)],
+      [
+        "POST verify",
+        () => verifyPOST(req(`/api/rooms/${roomId}/uploads/verify`, { method: "POST", body, token: null }), p),
+      ],
+      ["GET file", () => filesGET(req(`/api/rooms/${roomId}/files/${itemId}`, { token: null }), pi)],
+    ];
+    for (const [name, call] of calls) {
+      expect([name, (await call()).status]).toEqual([name, 401]);
+    }
+    // The room and its file are still there.
+    expect((await roomGET(req(`/api/rooms/${roomId}/`), p)).status).toBe(200);
+    expect((await filesGET(req(`/api/rooms/${roomId}/files/${itemId}`), pi)).status).toBe(200);
   });
 });

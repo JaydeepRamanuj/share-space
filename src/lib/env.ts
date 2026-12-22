@@ -116,6 +116,26 @@ export function assertLocalDriverAllowed(env: Env, driver: string) {
   );
 }
 
+/**
+ * Checked once at server start (src/instrumentation.ts): a production server refuses to
+ * start with a local driver, instead of failing on the first request. Throws ConfigError
+ * naming the drivers to change. Reading the env also validates it (missing credentials).
+ */
+export function assertProductionConfig(env: Env = getEnv()) {
+  if (env.NODE_ENV !== "production") return;
+  if (env.E2E_LOCAL_DRIVERS && !env.VERCEL) return;
+  const local = [
+    env.STORAGE_DRIVER === "memory" && "STORAGE_DRIVER=memory (use upstash)",
+    env.BLOB_DRIVER === "local" && "BLOB_DRIVER=local (use cloudinary)",
+    env.SCHEDULER_DRIVER === "local" && "SCHEDULER_DRIVER=local (use qstash)",
+  ].filter((v): v is string => Boolean(v));
+  if (local.length > 0) {
+    throw new ConfigError(
+      `Production needs the real drivers. Change:\n- ${local.join("\n- ")}\nSee README.md, "Deploy".`,
+    );
+  }
+}
+
 export function getDurationBounds(env: Env = getEnv()): DurationBounds {
   const max = env.ROOM_MAX_MINUTES ?? DURATION.defaultMaxMinutes;
   const shortAllowed = env.DEV_ALLOW_SHORT_ROOMS && env.VERCEL_ENV !== "production";

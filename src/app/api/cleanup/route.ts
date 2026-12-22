@@ -1,6 +1,6 @@
 import { getBlobStore } from "@/lib/server/blob-store";
 import { cleanupRoom } from "@/lib/server/cleanup";
-import { errorResponse, handle, json } from "@/lib/server/http";
+import { errorResponse, handle, json, readBodyText } from "@/lib/server/http";
 import { getRoomStore } from "@/lib/server/room-store";
 import { getScheduler } from "@/lib/server/scheduler";
 import { cleanupPayloadSchema } from "@/lib/validation";
@@ -10,7 +10,8 @@ import { cleanupPayloadSchema } from "@/lib/validation";
  * body before anything is parsed; an invalid one gets 401 and nothing else happens.
  */
 export const POST = handle(async (req: Request) => {
-  const raw = await req.text();
+  // Cleanup messages are a few dozen bytes; refuse anything large before verifying.
+  const raw = await readBodyText(req, 4 * 1024);
   const valid = await getScheduler().verifyCallback(req.headers.get("upstash-signature"), raw);
   if (!valid) return errorResponse("unauthorized", "Invalid signature.");
   let body: unknown;

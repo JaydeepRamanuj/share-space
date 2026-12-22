@@ -25,15 +25,6 @@ const QUOTA: QuotaLimits = { maxFiles: LIMITS.maxFilesPerRoom, maxBytes: LIMITS.
 /** Sizes in server messages are of the encrypted file. */
 const fileErrors = { tooLarge: fileTooLargeMessage, roomFull: roomFullMessage, noSpace: () => noSpaceMessage() };
 
-/** Small JSON bodies only on these routes. */
-const MAX_UPLOAD_REQUEST_BYTES = 8 * 1024;
-
-function capBody(req: Request) {
-  if (Number(req.headers.get("content-length") ?? "0") > MAX_UPLOAD_REQUEST_BYTES) {
-    throw new HttpError("too_large", "Request is too large.");
-  }
-}
-
 /**
  * POST /api/rooms/:id/uploads { itemId, size }. Order: room live → token → rate limit →
  * body → size → atomic quota reservation → signed upload parameters.
@@ -47,7 +38,6 @@ export async function signUpload(
 ): Promise<SignUploadResponse> {
   const room = await loadAuthorizedRoom(store, req, roomId);
   await enforceRateLimit(store, req, "sign-upload", RATE_LIMITS.signUpload, roomId);
-  capBody(req);
   const body = await readJson(req, signUploadBodySchema);
   if (body.size > LIMITS.maxFileBytes) throw new HttpError("too_large", fileErrors.tooLarge(body.size));
 
@@ -82,7 +72,6 @@ export async function verifyUpload(
 ): Promise<{ created: boolean; item: StoredItem }> {
   const room = await loadAuthorizedRoom(store, req, roomId);
   await enforceRateLimit(store, req, "verify-upload", RATE_LIMITS.verifyUpload, roomId);
-  capBody(req);
   const body = await readJson(req, verifyUploadBodySchema);
 
   // A retry after a lost response: the item is already stored.
