@@ -4,7 +4,7 @@ import { getProcessMemoryRoomStore } from "./memory";
 import type { RoomStore } from "./types";
 import { UpstashRoomStore } from "./upstash";
 
-export type { RoomStore, RoomRecord, NewRoom, RateLimitResult } from "./types";
+export type { RoomStore, RoomRecord, NewRoom, RateLimitResult, StoredItem, NewItem, AppendResult } from "./types";
 
 let store: RoomStore | undefined;
 

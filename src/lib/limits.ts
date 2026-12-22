@@ -19,6 +19,11 @@ export const LIMITS = {
   /** Text files larger than this are download-only. */
   textPreviewCutoffBytes: 500 * KB,
   maxMetaBytes: 4 * KB,
+  /**
+   * Max stored text body: base64 of the 500 KB plaintext plus AES-GCM overhead.
+   * Until phase 3 the body is plaintext, so the client also checks maxTextPlaintextBytes.
+   */
+  maxTextBodyBytes: Math.ceil((500 * KB + ENCRYPTION_OVERHEAD_BYTES) / 3) * 4,
   nicknameMinChars: 1,
   nicknameMaxChars: 32,
   feedPollMs: 3_000,
@@ -50,8 +55,15 @@ export const ROOM_KEY_GRACE_MS = 2 * 60 * 60 * 1000;
 export const RATE_LIMITS = {
   /** Reserve/create room: 5 per 10 min per IP. Env: RATE_LIMIT_ROOM_CREATE. */
   roomCreate: { limit: 5, windowMs: 10 * 60 * 1000 },
-  /** Read room / feed: 60 per min per IP per room. */
+  /** Read room meta: 60 per min per IP per room. */
   roomRead: { limit: 60, windowMs: 60 * 1000 },
+  /**
+   * Read feed: 120 per min per IP per room (D-016). A phone and a computer on the same
+   * Wi-Fi share an IP and each polls 20 times a minute.
+   */
+  feedRead: { limit: 120, windowMs: 60 * 1000 },
+  /** Post text item: 30 per min per IP per room. */
+  itemPost: { limit: 30, windowMs: 60 * 1000 },
 } as const;
 
 export type DurationBounds = { min: number; max: number };

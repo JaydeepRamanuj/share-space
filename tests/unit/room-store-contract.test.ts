@@ -48,6 +48,42 @@ for (const [name, make, enabled] of drivers) {
       expect(await store.getRoom(newId())).toBeNull();
     });
 
+    it("appends items with sequential indexes and lists them by since", async () => {
+      const store = make();
+      const roomId = newId();
+      const now = Date.now();
+      const ttl = now + 120_000;
+      for (let i = 0; i < 5; i++) {
+        const res = await store.appendItem(
+          roomId,
+          { id: newId(), createdAt: now + i, kind: "text", meta: `m${i}`, body: `b${i}` },
+          ttl,
+        );
+        expect(res.created).toBe(true);
+        expect(res.item.index).toBe(i);
+      }
+      const all = await store.listItems(roomId, 0, 100);
+      expect(all.map((i) => i.index)).toEqual([0, 1, 2, 3, 4]);
+      expect(all[2]).toMatchObject({ kind: "text", meta: "m2", body: "b2", createdAt: now + 2 });
+      expect((await store.listItems(roomId, 3, 100)).map((i) => i.body)).toEqual(["b3", "b4"]);
+      expect((await store.listItems(roomId, 1, 2)).map((i) => i.index)).toEqual([1, 2]);
+      expect(await store.listItems(roomId, 5, 100)).toEqual([]);
+      expect(await store.listItems(newId(), 0, 100)).toEqual([]);
+    });
+
+    it("appendItem is idempotent on the item id", async () => {
+      const store = make();
+      const roomId = newId();
+      const ttl = Date.now() + 120_000;
+      const item = { id: newId(), createdAt: Date.now(), kind: "text" as const, meta: "m", body: "first" };
+      const a = await store.appendItem(roomId, item, ttl);
+      const b = await store.appendItem(roomId, { ...item, body: "second" }, ttl);
+      expect(a.created).toBe(true);
+      expect(b.created).toBe(false);
+      expect(b.item).toEqual(a.item);
+      expect(await store.listItems(roomId, 0, 100)).toHaveLength(1);
+    });
+
     it("rate limits", async () => {
       const store = make();
       const key = `test:${newId()}`;

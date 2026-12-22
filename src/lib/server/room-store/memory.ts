@@ -1,10 +1,11 @@
 import "server-only";
-import type { NewRoom, RateLimitResult, RoomRecord, RoomStore } from "./types";
+import type { AppendResult, NewItem, NewRoom, RateLimitResult, RoomRecord, RoomStore, StoredItem } from "./types";
 
 type State = {
   reservations: Map<string, number>; // id → expires at
   rooms: Map<string, { room: RoomRecord; keyTtlUntil: number }>;
   hits: Map<string, number[]>; // rate-limit key → hit times
+  items: Map<string, { items: StoredItem[]; keyTtlUntil: number }>; // room id → list
 };
 
 /**
@@ -13,7 +14,7 @@ type State = {
  */
 export class MemoryRoomStore implements RoomStore {
   constructor(
-    private readonly state: State = { reservations: new Map(), rooms: new Map(), hits: new Map() },
+    private readonly state: State = { reservations: new Map(), rooms: new Map(), hits: new Map(), items: new Map() },
     private readonly now: () => number = () => Date.now(),
   ) {}
 
@@ -45,6 +46,23 @@ export class MemoryRoomStore implements RoomStore {
     return room ? { ...room } : null;
   }
 
+  async appendItem(roomId: string, item: NewItem, keyTtlUntil: number): Promise<AppendResult> {
+    const list = this.liveItems(roomId) ?? { items: [], keyTtlUntil };
+    const existing = list.items.find((i) => i.id === item.id);
+    if (existing) return { created: false, item: { ...existing } };
+    const stored: StoredItem = { ...item, index: list.items.length };
+    list.items.push(stored);
+    list.keyTtlUntil = keyTtlUntil;
+    this.state.items.set(roomId, list);
+    return { created: true, item: { ...stored } };
+  }
+
+  async listItems(roomId: string, since: number, limit: number): Promise<StoredItem[]> {
+    const list = this.liveItems(roomId);
+    if (!list) return [];
+    return list.items.slice(since, since + limit).map((i) => ({ ...i }));
+  }
+
   async rateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
     const t = this.now();
     const hits = (this.state.hits.get(key) ?? []).filter((h) => h > t - windowMs);
@@ -68,11 +86,22 @@ export class MemoryRoomStore implements RoomStore {
     return entry.room;
   }
 
+  private liveItems(roomId: string) {
+    const entry = this.state.items.get(roomId);
+    if (!entry) return null;
+    if (entry.keyTtlUntil <= this.now()) {
+      this.state.items.delete(roomId);
+      return null;
+    }
+    return entry;
+  }
+
   /** Test helper: everything the store holds (used to check it holds no plaintext). */
   dump() {
     return {
       reservations: [...this.state.reservations.keys()],
       rooms: [...this.state.rooms.values()].map((e) => e.room),
+      items: [...this.state.items.values()].flatMap((e) => e.items),
     };
   }
 }
