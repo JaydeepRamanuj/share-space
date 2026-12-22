@@ -1,0 +1,26 @@
+# Handoffs
+
+A handoff is the note one agent session leaves for the next. There is **one file per phase or big task**. Files are never appended to or rewritten later (fixing a broken link is fine). The newest file is where work resumes.
+
+## Naming
+
+```
+NNNN-YYYY-MM-DD-<slug>.md
+0001-2026-12-22-phase-0-planning.md
+0002-2026-12-23-phase-1-scaffold-rooms.md
+0003-2026-12-23-phase-1-continued.md      # phase not finished in one session
+```
+
+- `NNNN`: next number after the highest existing file, zero-padded to 4.
+- Date: UTC date the handoff was written.
+- Slug: lowercase, hyphens, `phase-<n>-<short-name>` or a task name.
+
+## How to write one
+
+Use the `handoff` skill (`.claude/skills/handoff/SKILL.md`). In short: copy [`TEMPLATE.md`](./TEMPLATE.md), fill in every section (write "None" rather than deleting a section), update [`../roadmap.md`](../roadmap.md) and [`../decisions.md`](../decisions.md), commit, push, then start the next session with the kickoff prompt from the skill.
+
+## Index
+
+| # | Date | Phase / task | Status |
+|---|---|---|---|
+| [0001](./0001-2026-12-22-phase-0-planning.md) | 2026-12-22 | Phase 0: planning, specs, agent setup | Done |

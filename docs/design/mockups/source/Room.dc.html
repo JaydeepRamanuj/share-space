@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>share-space room</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap">
+<style>
+body{margin:0;background:#fafafa}
+a{color:#0f766e}a:hover{color:#115e59}
+.ib{font:inherit;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#3f3f46;background:#fff;border:1px solid #e4e4e7;border-radius:7px;padding:6px 10px;cursor:pointer}
+.av{width:32px;height:32px;border-radius:999px;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;flex-shrink:0}
+.mono{font-family:'Geist Mono',ui-monospace,monospace}
+</style>
+</helmet>
+<div style="min-height: 900px; font-family: Geist, system-ui, sans-serif; color: #18181b; background: #fafafa; display: flex; flex-direction: column">
+  <header style="border-bottom: 1px solid #e4e4e7; background: #ffffff">
+    <div style="max-width: 1200px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap">
+      <a href="Main.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none; color: #18181b">
+        <div style="width: 28px; height: 28px; border-radius: 8px; background: #18181b; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"></rect><rect x="13" y="13" width="8" height="8" rx="2"></rect><path d="M11 7h4a2 2 0 0 1 2 2v4"></path></svg></div>
+        <span style="font-weight: 600">share-space</span>
+      </a>
+      <span style="color: #d4d4d8">/</span>
+      <span style="font-size: 14px; color: #52525b">Room <span class="mono">k7Qp…x2</span></span>
+      <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #0f766e; background: #f0fdfa; border: 1px solid #ccfbf1; padding: 3px 8px; border-radius: 999px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>Encrypted</span>
+      <div style="flex: 1"></div>
+      <span style="display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; padding: 7px 12px; border-radius: 8px; background: #f4f4f5" class="mono"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#52525b" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></svg>42:18 left</span>
+      <button class="ib" style="padding: 8px 12px; font-size: 14px; font-weight: 500; background: #18181b; color: #fff; border-color: #18181b"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"></path><path d="M16 6l-4-4-4 4"></path><path d="M12 2v13"></path></svg>Invite</button>
+      <button class="ib" aria-label="Room options" style="padding: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="#3f3f46" aria-hidden="true"><circle cx="5" cy="12" r="1.8"></circle><circle cx="12" cy="12" r="1.8"></circle><circle cx="19" cy="12" r="1.8"></circle></svg></button>
+    </div>
+  </header>
+
+  <div style="flex: 1; max-width: 1200px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+    <main style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+
+      <article style="display: flex; gap: 12px">
+        <div class="av" style="background: #fef3c7; color: #92400e">AR</div>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px"><span style="font-weight: 600; font-size: 14px">Aarav</span><span style="font-size: 12px; color: #71717a">12 min ago</span></div>
+          <div style="background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 12px 14px; font-size: 14px; line-height: 1.55; display: flex; gap: 12px; align-items: flex-start">
+            <span style="flex: 1">Here are the notes from today. I'll drop the slides and the photo below.</span>
+            <button class="ib" aria-label="Copy text" style="padding: 6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"></rect><path d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></button>
+          </div>
+        </div>
+      </article>
+
+      <article style="display: flex; gap: 12px">
+        <div class="av" style="background: #f0fdfa; color: #0f766e">YO</div>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px"><span style="font-weight: 600; font-size: 14px">You</span><span style="font-size: 12px; color: #71717a">8 min ago</span></div>
+          <div style="background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; overflow: hidden">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid #f4f4f5; background: #fafafa">
+              <span style="font-size: 12px; font-weight: 500; color: #1d4ed8; background: #eff6ff; padding: 2px 8px; border-radius: 999px">TypeScript</span>
+              <span class="mono" style="font-size: 12px; color: #52525b">snippet</span>
+              <div style="flex: 1"></div>
+              <button class="ib">Copy</button><button class="ib">Download</button>
+            </div>
+            <pre class="mono" style="margin: 0; padding: 14px 16px; font-size: 13px; line-height: 1.7; overflow-x: auto; color: #18181b"><span style="color: #a1a1aa">1  </span><span style="color: #7c3aed">export async function</span> <span style="color: #1d4ed8">encrypt</span>(key: <span style="color: #0f766e">CryptoKey</span>, data: <span style="color: #0f766e">Uint8Array</span>) {
+<span style="color: #a1a1aa">2  </span>  <span style="color: #7c3aed">const</span> iv = crypto.<span style="color: #1d4ed8">getRandomValues</span>(<span style="color: #7c3aed">new</span> <span style="color: #0f766e">Uint8Array</span>(<span style="color: #c2410c">12</span>));
+<span style="color: #a1a1aa">3  </span>  <span style="color: #7c3aed">return</span> crypto.subtle.<span style="color: #1d4ed8">encrypt</span>({ name: <span style="color: #15803d">"AES-GCM"</span>, iv }, key, data);
+<span style="color: #a1a1aa">4  </span>}</pre>
+          </div>
+        </div>
+      </article>
+
+      <article style="display: flex; gap: 12px">
+        <div class="av" style="background: #fce7f3; color: #9d174d">MI</div>
+        <div style="flex: 1; min-width: 0">
+          <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px"><span style="font-weight: 600; font-size: 14px">Mia</span><span style="font-size: 12px; color: #71717a">3 min ago · sender left, file still here</span></div>
+          <div style="display: flex; flex-wrap: wrap; gap: 12px">
+            <div style="background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; overflow: hidden; width: 280px">
+              <svg viewBox="0 0 280 170" width="280" height="170" role="img" aria-label="Image preview" style="display: block; background: #e0f2fe"><circle cx="220" cy="46" r="20" fill="#fde68a"></circle><path d="M0 170 L80 90 L140 140 L190 100 L280 170 Z" fill="#7dd3fc"></path><path d="M0 170 L60 120 L120 170 Z" fill="#38bdf8"></path></svg>
+              <div style="display: flex; align-items: center; gap: 8px; padding: 10px 12px"><div style="flex: 1; min-width: 0"><div style="font-size: 13px; font-weight: 500">whiteboard.jpg</div><div style="font-size: 12px; color: #71717a">2.4 MB</div></div><button class="ib">Download</button></div>
+            </div>
+            <div style="background: #fff; border: 1px solid #e4e4e7; border-radius: 12px; padding: 12px; width: 280px; display: flex; gap: 12px; align-items: center; align-self: flex-start">
+              <div style="width: 40px; height: 48px; border-radius: 6px; background: #fef2f2; color: #b91c1c; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">PDF</div>
+              <div style="flex: 1; min-width: 0"><div style="font-size: 13px; font-weight: 500">team-slides.pdf</div><div style="font-size: 12px; color: #71717a">8.1 MB · download only</div></div>
+              <button class="ib" aria-label="Download team-slides.pdf" style="padding: 7px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"></path><path d="M7 10l5 5 5-5"></path><path d="M5 21h14"></path></svg></button>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <div style="position: sticky; bottom: 16px; margin-top: 8px; background: #fff; border: 1px solid #e4e4e7; border-radius: 14px; box-shadow: 0 8px 24px rgba(0,0,0,0.06)">
+        <div role="tablist" aria-label="What to share" style="display: flex; gap: 4px; padding: 8px 8px 0">
+          <button role="tab" aria-selected="true" class="ib" style="border-color: transparent; background: #f4f4f5; color: #18181b; font-weight: 500">Text</button>
+          <button role="tab" aria-selected="false" class="ib" style="border-color: transparent">Code snippet</button>
+          <button role="tab" aria-selected="false" class="ib" style="border-color: transparent">File</button>
+        </div>
+        <label for="msg" style="position: absolute; width: 1px; height: 1px; overflow: hidden">Message</label>
+        <textarea id="msg" rows="2" placeholder="Write something, or drop files anywhere on the page" style="display: block; width: 100%; box-sizing: border-box; border: 0; resize: none; font: inherit; font-size: 14px; padding: 12px 14px; color: #18181b; outline: none"></textarea>
+        <div style="display: flex; align-items: center; gap: 8px; padding: 0 8px 8px 14px">
+          <span style="font-size: 12px; color: #71717a">Encrypted before it leaves this device</span>
+          <div style="flex: 1"></div>
+          <button class="ib" style="font-size: 14px; font-weight: 500; background: #18181b; color: #fff; border-color: #18181b; padding: 8px 16px">Send</button>
+        </div>
+      </div>
+    </main>
+
+    <aside style="flex: 1 1 280px; display: flex; flex-direction: column; gap: 16px">
+      <section style="background: #fff; border: 1px solid #e4e4e7; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px; align-items: center">
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600; align-self: flex-start">Invite people</h2>
+        <svg width="148" height="148" viewBox="0 0 29 29" role="img" aria-label="QR code for the room link" style="border: 8px solid #fff; outline: 1px solid #e4e4e7; border-radius: 8px" shape-rendering="crispEdges"><rect width="29" height="29" fill="#fff"></rect><g fill="#18181b"><path d="M0 0h7v7H0zM22 0h7v7h-7zM0 22h7v7H0z"></path></g><g fill="#fff"><path d="M1 1h5v5H1zM23 1h5v5h-5zM1 23h5v5H1z"></path></g><g fill="#18181b"><path d="M2 2h3v3H2zM24 2h3v3h-3zM2 24h3v3H2zM9 1h2v2H9zM13 0h1v3h-1zM16 2h3v1h-3zM9 5h4v1H9zM15 5h1v3h-1zM18 4h2v2h-2zM0 9h3v1H0zM5 9h4v2H5zM11 8h3v3h-3zM16 9h5v1h-5zM23 9h2v3h-2zM27 8h2v2h-2zM2 12h2v3H2zM7 13h3v1H7zM12 13h1v4h-1zM15 12h4v2h-4zM21 13h2v2h-2zM26 12h3v1h-3zM0 17h4v1H0zM6 16h2v3H6zM10 18h4v1h-4zM16 16h2v4h-2zM20 17h3v1h-3zM25 15h2v4h-2zM9 21h2v3H9zM13 22h4v1h-4zM19 20h3v3h-3zM24 21h5v1h-5zM9 26h3v2H9zM14 25h2v4h-2zM18 25h4v1h-4zM23 24h2v2h-2zM26 26h3v3h-3zM20 27h2v2h-2z"></path></g></svg>
+        <div style="display: flex; gap: 6px; width: 100%">
+          <div class="mono" style="flex: 1; min-width: 0; font-size: 12px; color: #52525b; background: #f4f4f5; border-radius: 8px; padding: 9px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">share-space.app/room/k7Qp…#•••••</div>
+          <button class="ib" style="font-weight: 500">Copy link</button>
+        </div>
+        <p style="margin: 0; font-size: 12px; line-height: 1.5; color: #71717a">The part after # is the key. Anyone with this link can read and post.</p>
+      </section>
+
+      <section style="background: #fff; border: 1px solid #e4e4e7; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600">Room storage</h2>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; font-size: 13px"><span style="color: #52525b">Files</span><span style="font-weight: 500">2 of 20</span></div><div style="height: 6px; border-radius: 99px; background: #f4f4f5"><div style="width: 10%; height: 6px; border-radius: 99px; background: #0f766e"></div></div></div>
+        <div style="display: flex; flex-direction: column; gap: 6px"><div style="display: flex; justify-content: space-between; font-size: 13px"><span style="color: #52525b">Space</span><span style="font-weight: 500">10.5 of 50 MB</span></div><div style="height: 6px; border-radius: 99px; background: #f4f4f5"><div style="width: 21%; height: 6px; border-radius: 99px; background: #0f766e"></div></div></div>
+        <p style="margin: 0; font-size: 12px; color: #71717a">Max 10 MB per file</p>
+      </section>
+
+      <section style="background: #fff; border: 1px solid #e4e4e7; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+        <h2 style="margin: 0; font-size: 15px; font-weight: 600">You own this room</h2>
+        <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #52525b">Delete it now to remove every message and file for everyone.</p>
+        <button class="ib" style="justify-content: center; color: #b91c1c; border-color: #fecaca; font-weight: 500; padding: 9px">Delete room</button>
+      </section>
+    </aside>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>
