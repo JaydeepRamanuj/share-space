@@ -10,8 +10,12 @@ import { isValidPin } from "@/lib/direct/protocol";
 import { ConnectedView } from "./connected-view";
 import { SecurityCode, StatusDot } from "./security-code";
 
+/**
+ * Slot sizes fit six slots, the gaps and the dash inside the card from 320 px wide up
+ * (docs/specs/12-v2-improvements.md §10.1): 32 px below 360 px, 40 px on phones, 64 px from sm.
+ */
 const SLOT =
-  "size-12 rounded-xl border font-mono text-2xl first:rounded-xl first:border-l last:rounded-xl sm:size-16 sm:text-3xl data-[active=true]:border-brand data-[active=true]:ring-brand-border";
+  "size-8 rounded-lg border font-mono text-lg first:rounded-lg first:border-l last:rounded-lg min-[360px]:size-10 min-[360px]:rounded-xl min-[360px]:text-2xl min-[360px]:first:rounded-xl min-[360px]:last:rounded-xl sm:size-16 sm:text-3xl data-[active=true]:border-brand data-[active=true]:ring-brand-border";
 
 /** "Enter a PIN" side (usually the computer). */
 export function GuestView() {
@@ -86,15 +90,15 @@ export function GuestView() {
           disabled={busy}
           aria-label="6-digit PIN"
           aria-invalid={error ? true : undefined}
-          containerClassName="gap-2 sm:gap-3"
+          containerClassName="gap-1 sm:gap-3"
         >
-          <InputOTPGroup className="gap-2 sm:gap-3">
+          <InputOTPGroup className="gap-1 min-[360px]:gap-1.5 sm:gap-3">
             {[0, 1, 2].map((i) => (
               <InputOTPSlot key={i} index={i} className={SLOT} />
             ))}
           </InputOTPGroup>
           <InputOTPSeparator className="text-border" />
-          <InputOTPGroup className="gap-2 sm:gap-3">
+          <InputOTPGroup className="gap-1 min-[360px]:gap-1.5 sm:gap-3">
             {[3, 4, 5].map((i) => (
               <InputOTPSlot key={i} index={i} className={SLOT} />
             ))}
@@ -118,7 +122,7 @@ export function GuestView() {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex flex-1 justify-center px-4 py-10 md:py-20">
-      <div className="h-fit w-full max-w-2xl rounded-2xl border bg-card px-5 py-10 text-center sm:px-16 sm:py-14">
+      <div className="h-fit w-full max-w-2xl rounded-2xl border bg-card px-4 py-10 text-center sm:px-16 sm:py-14">
         {children}
       </div>
     </main>
