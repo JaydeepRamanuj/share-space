@@ -187,6 +187,53 @@ describe("PinHost", () => {
     expect(s.phase === "connected" && s.transfers.map((t) => t.text)).toEqual(["yo"]);
   });
 
+  it("shows the guest's hello and the peer address on the approval screen; ignores a second or bad hello", async () => {
+    host.start();
+    peers[0].emit("open");
+    const conn = new FakeConn();
+    (conn.peerConnection as unknown as { getStats: () => Promise<Map<string, object>> }).getStats = async () =>
+      new Map<string, object>([
+        ["T", { id: "T", type: "transport", selectedCandidatePairId: "P" }],
+        ["P", { id: "P", type: "candidate-pair", remoteCandidateId: "R" }],
+        ["R", { id: "R", type: "remote-candidate", address: "203.0.113.7", candidateType: "srflx" }],
+      ]);
+    peers[0].emit("connection", conn);
+    conn.becomeOpen();
+    // A malformed hello is ignored.
+    conn.emit("data", JSON.stringify({ t: "hello", device: { os: "<script>", browser: "x", deviceType: "desktop" } }));
+    conn.emit("data", JSON.stringify({ t: "hello", device: { os: "Windows", browser: "Chrome", deviceType: "desktop" } }));
+    conn.emit("data", JSON.stringify({ t: "hello", device: { os: "macOS", browser: "Safari", deviceType: "desktop" } }));
+    await flush(() => last().phase === "approve" && !!(last() as { peer: { network: unknown } }).peer.network);
+    expect(last()).toMatchObject({
+      phase: "approve",
+      peer: {
+        device: { os: "Windows", browser: "Chrome", deviceType: "desktop" },
+        network: { kind: "public", address: "203.0.113.7" },
+      },
+    });
+    expect(conn.sent).toEqual([]);
+    // After approval a hello goes to the session, which ignores unknown messages.
+    host.approve();
+    expect(last()).toEqual({ phase: "connected", transfers: [] });
+  });
+
+  it("forgets the previous guest's details after decline", async () => {
+    host.start();
+    peers[0].emit("open");
+    const conn = new FakeConn();
+    peers[0].emit("connection", conn);
+    conn.becomeOpen();
+    conn.emit("data", JSON.stringify({ t: "hello", device: { os: "Windows", browser: "Chrome", deviceType: "desktop" } }));
+    await flush(() => last().phase === "approve");
+    host.decline();
+    peers[1].emit("open");
+    const next = new FakeConn();
+    peers[1].emit("connection", next);
+    next.becomeOpen();
+    await flush(() => last().phase === "approve");
+    expect(last()).toMatchObject({ phase: "approve", peer: { device: null, network: null } });
+  });
+
   it("decline closes the connection and shows a fresh PIN", async () => {
     host.start();
     peers[0].emit("open");
@@ -246,6 +293,7 @@ describe("PinGuest", () => {
         return p;
       },
       (s) => states.push(s),
+      () => ({ os: "Windows", browser: "Chrome", deviceType: "desktop" }),
     );
   });
   afterEach(() => {
@@ -263,6 +311,10 @@ describe("PinGuest", () => {
     conn.becomeOpen();
     await flush(() => ["approve", "waiting"].includes(last().phase));
     expect(last().phase).toBe("waiting");
+    // The only thing sent before approval is the hello with the device type.
+    expect(conn.sent).toEqual([
+      JSON.stringify({ t: "hello", device: { os: "Windows", browser: "Chrome", deviceType: "desktop" } }),
+    ]);
     // Anything but "approved" is ignored before approval.
     conn.emit("data", JSON.stringify({ t: "offer", id: "a1", kind: "text", size: 2, text: "hi" }));
     expect(last().phase).toBe("waiting");

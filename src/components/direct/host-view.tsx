@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { useCountdown } from "@/hooks/use-countdown";
 import { useDirectHost } from "@/hooks/use-direct";
+import type { PeerDetails } from "@/lib/direct/connection";
+import { describePeer } from "@/lib/direct/device-info";
 import { DIRECT, formatPin } from "@/lib/direct/protocol";
 import { ConnectedView } from "./connected-view";
 import { SecurityCode, StatusDot } from "./security-code";
@@ -24,6 +26,7 @@ export function HostView() {
       return (
         <ApproveScreen
           code={state.code}
+          peer={state.peer}
           onApprove={() => host.current?.approve()}
           onDecline={() => host.current?.decline()}
         />
@@ -112,13 +115,16 @@ function PinScreen({ pin, expiresAt, notice }: { pin: string; expiresAt: number;
 
 function ApproveScreen({
   code,
+  peer,
   onApprove,
   onDecline,
 }: {
   code: string;
+  peer: PeerDetails;
   onApprove: () => void;
   onDecline: () => void;
 }) {
+  const summary = describePeer(peer);
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-5 pt-10 pb-6 md:justify-center">
       <div className="flex flex-1 flex-col justify-center gap-5 md:flex-none">
@@ -126,6 +132,14 @@ function ApproveScreen({
           <Monitor className="size-7" aria-hidden />
         </span>
         <h1 className="text-3xl font-bold tracking-tight">A computer wants to connect</h1>
+        {summary && (
+          <div data-testid="peer-details" className="flex flex-col gap-1">
+            <p className="font-medium break-words">{summary}</p>
+            <p className="text-sm text-caption">
+              Reported by the other device and can be faked. The security code is what proves it&apos;s your device.
+            </p>
+          </div>
+        )}
         <p className="text-muted-foreground">Only approve if the code below is exactly what your computer shows.</p>
         <section aria-label="Security code" className="rounded-2xl border bg-card px-6 py-6 text-center">
           <p className="text-sm font-medium tracking-wider text-caption uppercase">Security code</p>

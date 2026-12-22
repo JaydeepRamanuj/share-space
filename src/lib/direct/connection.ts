@@ -1,11 +1,13 @@
 import { DIRECT, generatePin, parseControl, peerIdForPin } from "./protocol";
+import { currentDevice, parseHello, peerNetworkOf, type DeviceInfo, type PeerNetwork } from "./device-info";
 import { securityCodeFor } from "./sas";
 import { TransferSession, type DirectChannel, type Transfer } from "./transfer-session";
 
 /**
  * Host (PIN) and guest (enter PIN) connection flows (docs/specs/07-direct-transfer.md).
  * PeerJS is injected through a small structural interface so the flows can be unit-tested
- * with fake peers and fake timers. Nothing is sent before the host approves.
+ * with fake peers and fake timers. Before the host approves, the only messages are the guest's
+ * `hello` (its device type, spec 12 §Phase 14) and the host's `approved`.
  */
 
 // ---- the parts of PeerJS we use ----
@@ -146,11 +148,14 @@ export async function logCandidateTypes(pc: RTCPeerConnection | null | undefined
 
 // ---- host ----
 
+/** What the host knows about the device asking to connect. Both parts can be faked. */
+export type PeerDetails = { device: DeviceInfo | null; network: PeerNetwork | null };
+
 export type HostState =
   | { phase: "starting" }
   | { phase: "pin"; pin: string; expiresAt: number; notice?: string }
   | { phase: "connecting" }
-  | { phase: "approve"; code: string }
+  | { phase: "approve"; code: string; peer: PeerDetails }
   | { phase: "connected"; transfers: readonly Transfer[] }
   | { phase: "ended"; by: "self" | "peer"; transfers: readonly Transfer[] }
   | { phase: "error"; message: string };
@@ -165,6 +170,7 @@ export class PinHost {
   private generation = 0;
   private disposed = false;
   private transfers: readonly Transfer[] = [];
+  private peerDetails: PeerDetails = { device: null, network: null };
   state: HostState = { phase: "starting" };
 
   constructor(
@@ -275,17 +281,23 @@ export class PinHost {
       this.clearConnectTimer();
       // Release the PIN on the signalling server: nobody else can reach this host now.
       this.peer?.disconnect();
+      void peerNetworkOf(conn.peerConnection).then((network) => {
+        if (gen === this.generation) this.updatePeer({ network });
+      });
       void securityCodeFor(conn.peerConnection as RTCPeerConnection).then((code) => {
         if (gen !== this.generation) return;
         if (!code) return this.fail(MESSAGES.noCode);
-        this.set({ phase: "approve", code });
+        this.set({ phase: "approve", code, peer: this.peerDetails });
       });
     });
 
     conn.on("data", (data) => {
       if (gen !== this.generation) return;
-      // Nothing is accepted from the guest before approval.
-      if (this.link) this.link.receive(data);
+      if (this.link) return this.link.receive(data);
+      // Before approval the only message we accept is one `hello`; anything else is ignored.
+      if (this.peerDetails.device) return;
+      const device = parseHello(data);
+      if (device) this.updatePeer({ device });
     });
 
     conn.on("close", () => {
@@ -296,6 +308,11 @@ export class PinHost {
     });
 
     conn.on("error", () => undefined);
+  }
+
+  private updatePeer(part: Partial<PeerDetails>) {
+    this.peerDetails = { ...this.peerDetails, ...part };
+    if (this.state.phase === "approve") this.set({ ...this.state, peer: this.peerDetails });
   }
 
   private fail(message: string) {
@@ -327,6 +344,7 @@ export class PinHost {
     const conn = this.conn;
     this.conn = null;
     this.link = null;
+    this.peerDetails = { device: null, network: null };
     conn?.close();
     this.teardownPeer();
   }
@@ -359,6 +377,7 @@ export class PinGuest {
   constructor(
     private readonly createPeer: PeerFactory,
     private readonly onState: (s: GuestState) => void,
+    private readonly device: () => DeviceInfo = currentDevice,
   ) {}
 
   get currentLink(): Link | null {
@@ -394,6 +413,12 @@ export class PinGuest {
         if (gen !== this.generation) return;
         this.clearTimer();
         peer.disconnect();
+        // Tell the host what kind of device this is (shown on its approval screen).
+        try {
+          conn.send(JSON.stringify({ t: "hello", device: this.device() }));
+        } catch {
+          // closed already; the close handler reports it
+        }
         void securityCodeFor(conn.peerConnection as RTCPeerConnection).then((code) => {
           if (gen !== this.generation) return;
           if (!code) return this.fail(MESSAGES.noCode);

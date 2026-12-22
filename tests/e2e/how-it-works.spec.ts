@@ -66,3 +66,13 @@ test("linked from the header, home and the direct screens", async ({ page }) => 
   await expect(page).toHaveURL(/\/how-it-works#use-direct$/);
   await expect(page.locator("#use-direct")).toBeInViewport();
 });
+
+test("explains who-is-connecting details: device to device, can be faked, no location (spec 12 §Phase 14)", async ({
+  page,
+}) => {
+  await page.goto("/how-it-works");
+  await expect(page.locator("#use-direct")).toContainText("browser, system and network address");
+  await expect(page.locator("#encryption")).toContainText("they go device to device, never through our server");
+  await expect(page.locator("#webrtc")).toContainText("Both can be faked, so the code is what counts");
+  await expect(page.locator("#webrtc")).toContainText("We never look up a location.");
+});

@@ -115,6 +115,7 @@ export function GuestView() {
         </Button>
       </form>
       <p className="mt-6 text-sm text-caption">PINs work once and expire after 2 minutes.</p>
+      <p className="mt-2 text-sm text-caption">The phone will see your device type and network address.</p>
     </Shell>
   );
 }

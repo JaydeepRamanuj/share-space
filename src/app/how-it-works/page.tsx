@@ -135,7 +135,8 @@ export default function HowItWorksPage() {
                 </div>
               }
             >
-              Same 8 characters on both screens? Tap Approve on the phone.
+              Same 8 characters on both screens? Tap Approve on the phone. The phone also shows the
+              computer&apos;s browser, system and network address.
             </Step>
             <Step
               n={4}
@@ -210,6 +211,10 @@ export default function HowItWorksPage() {
                 <li>File names and types</li>
                 <li>Nicknames and avatars</li>
                 <li>The key</li>
+                <li>
+                  In direct transfer, the browser, system and address shown when a device connects: they go device to
+                  device, never through our server
+                </li>
               </ul>
             </div>
           </div>
@@ -302,7 +307,10 @@ export default function HowItWorksPage() {
               <Small>
                 Anyone could try guessing a PIN. Each device&apos;s connection has a unique fingerprint, and the
                 code is made from both. If someone sneaked in between, the codes would differ, so you&apos;d decline.
-                Nothing is sent either way until the phone approves.
+                No files or text are sent either way until the phone approves. Before that, the computer only tells
+                the phone its browser, system and device type, and the phone reads the computer&apos;s network
+                address from the connection. Both can be faked, so the code is what counts. We never look up a
+                location.
               </Small>
               <p className="flex items-center justify-center gap-2">
                 <span className="sr-only">For example, both screens show 7KQ4-M2XP.</span>

@@ -21,8 +21,8 @@ async function openHost(browser: Browser, opts: { clock?: boolean } = {}) {
   return { ctx, page, pin };
 }
 
-async function openGuest(browser: Browser) {
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+async function openGuest(browser: Browser, opts: { userAgent?: string } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 }, ...opts });
   const page = await ctx.newPage();
   await page.goto("/direct?role=guest");
   await expect(page.getByRole("heading", { name: "Enter the PIN from your phone" })).toBeVisible();
@@ -100,6 +100,25 @@ test("PIN → approve → files and text both ways, hashes match", async ({ brow
 
   await host.ctx.close();
   await guest.ctx.close();
+});
+
+test("the approval screen shows who is connecting; the guest is told first (spec 12 §Phase 14)", async ({ browser }) => {
+  const host = await openHost(browser);
+  const guest = await openGuest(browser, { userAgent: devices["Desktop Chrome"].userAgent });
+  await expect(guest.page.getByText("The phone will see your device type and network address.")).toBeVisible();
+  await enterPin(guest.page, host.pin);
+  await expect(host.page.getByRole("heading", { name: "A computer wants to connect" })).toBeVisible({ timeout: 20_000 });
+  const details = host.page.getByTestId("peer-details");
+  // Playwright's Chromium reports the "Chromium" brand in userAgentData, the UA string says Chrome.
+  await expect(details).toContainText(/Chrom(e|ium) on Windows · Desktop/);
+  await expect(details).toContainText(
+    "Reported by the other device and can be faked. The security code is what proves it's your device.",
+  );
+  // Same machine: the address is a local one (or hidden behind an mDNS name), never "public".
+  await expect(details).not.toContainText("(public)");
+  await host.page.getByRole("button", { name: "Approve" }).click();
+  await expect(host.page.getByText("Connected to computer")).toBeVisible();
+  await Promise.all([host.ctx.close(), guest.ctx.close()]);
 });
 
 test("a second device on the same PIN is refused; decline shows a fresh PIN", async ({ browser }) => {
