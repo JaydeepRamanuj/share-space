@@ -125,6 +125,34 @@ redis.call("PEXPIREAT", KEYS[1], ARGV[1])
 return 1
 `;
 
+// KEYS = room hash, items list, item ids hash, pending hash. ARGV[1] = "1" to keep a tombstone.
+// The tombstone keeps createdAt, expiresAt and deleted, and the hash's remaining TTL.
+const PURGE_ROOM_LUA = `
+redis.call("DEL", KEYS[2], KEYS[3], KEYS[4])
+if ARGV[1] ~= "1" then
+  redis.call("DEL", KEYS[1])
+  return 1
+end
+local ttl = redis.call("PTTL", KEYS[1])
+if ttl <= 0 then
+  redis.call("DEL", KEYS[1])
+  return 0
+end
+local h = redis.call("HMGET", KEYS[1], "createdAt", "expiresAt", "deleted")
+redis.call("DEL", KEYS[1])
+redis.call("HSET", KEYS[1], "createdAt", h[1] or "0", "expiresAt", h[2] or "0", "deleted", h[3] or "0",
+  "fileCount", "0", "totalBytes", "0", "pendingFiles", "0", "pendingBytes", "0")
+redis.call("PEXPIRE", KEYS[1], ttl)
+return 1
+`;
+
+// KEYS[1] = room hash. Only touches a hash that exists (never creates one without a TTL).
+const MARK_DELETED_LUA = `
+if redis.call("EXISTS", KEYS[1]) == 0 then return 0 end
+redis.call("HSET", KEYS[1], "deleted", "1")
+return 1
+`;
+
 /** Upstash Redis driver (production). Real-service tests run only with RUN_CLOUD_TESTS=1. */
 export class UpstashRoomStore implements RoomStore {
   private readonly limiters = new Map<string, Ratelimit>();
@@ -272,6 +300,18 @@ export class UpstashRoomStore implements RoomStore {
 
   async releaseUpload(roomId: string, reservationId: string): Promise<void> {
     await this.redis.hdel(pendingKey(roomId), reservationId);
+  }
+
+  async markDeleted(roomId: string): Promise<void> {
+    await this.redis.eval(MARK_DELETED_LUA, [roomKey(roomId)], []);
+  }
+
+  async purgeRoom(roomId: string, opts: { keepTombstone: boolean }): Promise<void> {
+    await this.redis.eval(
+      PURGE_ROOM_LUA,
+      [roomKey(roomId), itemsKey(roomId), itemIdsKey(roomId), pendingKey(roomId)],
+      [opts.keepTombstone ? "1" : "0"],
+    );
   }
 
   async rateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {

@@ -23,5 +23,13 @@ export function writeStorage(storage: "local" | "session", key: string, value: s
   }
 }
 
+export function removeStorage(storage: "local" | "session", key: string) {
+  try {
+    (storage === "local" ? localStorage : sessionStorage).removeItem(key);
+  } catch {
+    // ignore
+  }
+}
+
 /** sessionStorage: the room key from the link fragment, once it is removed from the address bar (D-009). */
 export const roomKeyKey = (roomId: string) => `share-space:key:${roomId}`;

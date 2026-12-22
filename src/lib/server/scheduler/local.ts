@@ -14,11 +14,17 @@ export class LocalScheduler implements Scheduler {
     const timer = setTimeout(() => {
       this.timers.delete(timer);
       void this.job(roomId, sweep).catch(() => {
-        // Never log room ids with errors in a way that could leak; phase 6 adds reporting.
+        // Log the error type only, never the room id.
+        console.error("Local cleanup failed");
       });
     }, delay);
     timer.unref?.();
     this.timers.add(timer);
+  }
+
+  /** The local driver calls cleanup in-process, so no HTTP callback is ever valid. */
+  async verifyCallback(): Promise<boolean> {
+    return false;
   }
 
   /** Test helper. */

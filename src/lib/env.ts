@@ -66,6 +66,9 @@ const schema = z
     ) {
       ctx.addIssue({ code: "custom", message: "SCHEDULER_DRIVER=qstash needs the QSTASH_* variables" });
     }
+    if (env.SCHEDULER_DRIVER === "qstash" && !env.APP_BASE_URL) {
+      ctx.addIssue({ code: "custom", message: "SCHEDULER_DRIVER=qstash needs APP_BASE_URL (the cleanup callback URL)" });
+    }
   });
 
 export type Env = z.infer<typeof schema>;

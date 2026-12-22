@@ -142,6 +142,24 @@ export class MemoryRoomStore implements RoomStore {
     this.state.pending.get(roomId)?.delete(reservationId);
   }
 
+  async markDeleted(roomId: string): Promise<void> {
+    const room = this.liveRoom(roomId);
+    if (room) room.deleted = true;
+  }
+
+  async purgeRoom(roomId: string, opts: { keepTombstone: boolean }): Promise<void> {
+    this.state.items.delete(roomId);
+    this.state.pending.delete(roomId);
+    const entry = this.state.rooms.get(roomId);
+    if (!entry || !this.liveRoom(roomId)) return;
+    if (!opts.keepTombstone) {
+      this.state.rooms.delete(roomId);
+      return;
+    }
+    const { id, createdAt, expiresAt, deleted } = entry.room;
+    entry.room = { id, createdAt, expiresAt, deleted, fileCount: 0, totalBytes: 0 };
+  }
+
   async rateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult> {
     const t = this.now();
     const hits = (this.state.hits.get(key) ?? []).filter((h) => h > t - windowMs);

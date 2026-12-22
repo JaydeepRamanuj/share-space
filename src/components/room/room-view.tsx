@@ -10,9 +10,10 @@ import { ApiError, getRoom } from "@/lib/api-client";
 import { importRoomKey, type RoomCrypto } from "@/lib/crypto";
 import { downloadFile, loadFilePlaintext } from "@/lib/file-download";
 import { roomLink, takeRoomKey } from "@/lib/room-key";
-import { joinedKey, NICK_KEY, readStorage, writeStorage } from "@/lib/storage-keys";
+import { joinedKey, NICK_KEY, ownerKey, readStorage, removeStorage, writeStorage } from "@/lib/storage-keys";
 import type { Item, RoomMeta } from "@/lib/validation";
 import { DesktopComposer, PhoneComposer } from "./composer";
+import { DeleteRoomDialog, OwnerPanel } from "./delete-room";
 import { DropOverlay } from "./drop-overlay";
 import { Feed } from "./feed";
 import type { FeedEntry } from "./feed-item";
@@ -42,6 +43,8 @@ export function RoomView({ roomId }: { roomId: string }) {
   const [rc, setRc] = useState<RoomCrypto | null>(null);
   const [joined, setJoined] = useState<boolean | null>(null);
   const [nickname, setNickname] = useState("");
+  const [ownerToken, setOwnerToken] = useState<string | null>(null);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
   const load = useCallback(
@@ -71,6 +74,7 @@ export function RoomView({ roomId }: { roomId: string }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from browser-only APIs after mount
     setNickname(readStorage("local", NICK_KEY) ?? "");
     setJoined(readStorage("session", joinedKey(roomId)) === "1");
+    setOwnerToken(readStorage("local", ownerKey(roomId)));
     const key = takeRoomKey(roomId);
     if (!key) {
       setState({ kind: "status", status: "missing_key" });
@@ -226,6 +230,15 @@ export function RoomView({ roomId }: { roomId: string }) {
     return loadFilePlaintext(rc, entry.id);
   }
 
+  function onDeleted(result: "deleted" | "gone") {
+    removeStorage("local", ownerKey(roomId));
+    setOwnerToken(null);
+    setDeleteOpen(false);
+    if (result === "deleted") setState({ kind: "status", status: "deleted" });
+    else if (rc) void load(rc, { background: true });
+  }
+  const onDelete = ownerToken ? () => setDeleteOpen(true) : undefined;
+
   const onRetry = (id: string) => (uploadKeys.has(id) ? uploads.retry(id) : void feed.retry(id));
   const onDiscard = (id: string) => (uploadKeys.has(id) ? uploads.discard(id) : feed.discard(id));
 
@@ -235,7 +248,7 @@ export function RoomView({ roomId }: { roomId: string }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <RoomHeader roomId={roomId} remainingMs={remainingMs} link={link} />
+      <RoomHeader roomId={roomId} remainingMs={remainingMs} link={link} onDelete={onDelete} />
       <div className="mx-auto grid w-full max-w-7xl flex-1 gap-8 px-4 py-5 sm:px-6 md:py-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
         <main aria-label="Room feed" className="flex min-w-0 flex-col gap-6">
           <Feed
@@ -254,10 +267,20 @@ export function RoomView({ roomId }: { roomId: string }) {
         <aside aria-label="Room details" className="hidden flex-col gap-6 lg:flex">
           <InvitePanel link={link} roomId={roomId} />
           <StoragePanel meta={state.meta} />
+          {onDelete && <OwnerPanel onDelete={onDelete} />}
         </aside>
       </div>
       {!isDesktop && <PhoneComposer onSend={send} onFiles={onFiles} disabled={!joined} />}
       <DropOverlay enabled={joined} onFiles={onFiles} />
+      {ownerToken && (
+        <DeleteRoomDialog
+          open={deleteOpen}
+          onOpenChange={setDeleteOpen}
+          roomId={roomId}
+          ownerToken={ownerToken}
+          onDeleted={onDeleted}
+        />
+      )}
       {!joined && isDesktop && (
         <NicknameDialog initialNickname={nickname} remainingMs={remainingMs} onJoin={onJoin} />
       )}

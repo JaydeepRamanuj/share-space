@@ -184,6 +184,44 @@ for (const [name, make, enabled] of drivers) {
       });
     });
 
+    it("markDeleted flags a room and never creates one", async () => {
+      const store = make();
+      const id = newId();
+      await store.markDeleted(id);
+      expect(await store.getRoom(id)).toBeNull();
+      const now = Date.now();
+      await store.createRoom({ id, createdAt: now, expiresAt: now + 600_000, ownerHash: "h" }, now + 3_600_000);
+      await store.markDeleted(id);
+      expect((await store.getRoom(id))?.deleted).toBe(true);
+    });
+
+    it("purgeRoom removes items and pending uploads, keeping a tombstone without hashes", async () => {
+      const store = make();
+      const id = newId();
+      const now = Date.now();
+      const ttl = now + 3_600_000;
+      await store.createRoom(
+        { id, createdAt: now, expiresAt: now + 600_000, accessHash: "a", ownerHash: "o" },
+        ttl,
+      );
+      await store.appendItem(id, { id: newId(), createdAt: now, kind: "text", meta: "m", body: "b" }, ttl);
+      const reservationId = newId();
+      const limits = { maxFiles: 20, maxBytes: 1_000_000 };
+      await store.reserveUpload(id, { reservationId, itemId: newId(), size: 10, expiresAt: now + 60_000 }, limits, now, ttl);
+      await store.markDeleted(id);
+      await store.purgeRoom(id, { keepTombstone: true });
+      await store.purgeRoom(id, { keepTombstone: true }); // idempotent
+      const room = await store.getRoom(id);
+      expect(room).toMatchObject({ id, deleted: true, expiresAt: now + 600_000, fileCount: 0, totalBytes: 0 });
+      expect(room?.accessHash).toBeUndefined();
+      expect(room?.ownerHash).toBeUndefined();
+      expect(await store.listItems(id, 0, 100)).toEqual([]);
+      expect(await store.getUpload(id, reservationId, now)).toBeNull();
+      await store.purgeRoom(id, { keepTombstone: false });
+      expect(await store.getRoom(id)).toBeNull();
+      await store.purgeRoom(newId(), { keepTombstone: true }); // unknown room: no error, nothing created
+    });
+
     it("rate limits", async () => {
       const store = make();
       const key = `test:${newId()}`;

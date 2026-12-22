@@ -52,3 +52,16 @@ test("phone: + menu opens snippet mode with a language picker", async ({ page })
   await expect(card.getByTestId("text-card-badge")).toHaveText("Python");
   await expect(card.getByTestId("code-view")).toHaveAttribute("data-highlighted", "true");
 });
+
+test("phone: the owner deletes the room from the options menu", async ({ page }) => {
+  await createRoom(page);
+  await page.getByLabel("Your nickname").fill("Phone");
+  await page.getByRole("button", { name: "Enter room" }).click();
+  await expect(page.getByTestId("feed-empty")).toBeVisible();
+  // The side card is desktop-only; the header menu is how phones reach it.
+  await expect(page.getByTestId("owner-panel")).toBeHidden();
+  await page.getByRole("button", { name: "Room options" }).click();
+  await page.getByRole("menuitem", { name: "Delete room" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete room" }).click();
+  await expect(page.getByTestId("room-status-deleted")).toBeVisible();
+});

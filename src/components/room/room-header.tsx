@@ -1,10 +1,16 @@
 "use client";
 
-import { Lock, Share } from "lucide-react";
+import { Ellipsis, Lock, Share, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Logo, LogoMark } from "@/components/common/logo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { shortRoomId } from "@/lib/format";
@@ -16,10 +22,13 @@ export function RoomHeader({
   roomId,
   remainingMs,
   link,
+  onDelete,
 }: {
   roomId: string;
   remainingMs: number;
   link: string;
+  /** Set only for the room's owner (owner token in localStorage). */
+  onDelete?: () => void;
 }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const isDesktop = useMediaQuery("(min-width: 768px)");
@@ -49,6 +58,21 @@ export function RoomHeader({
             <Share aria-hidden />
             Invite
           </Button>
+          {onDelete && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" className="size-10" aria-label="Room options">
+                  <Ellipsis aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                  <Trash2 aria-hidden />
+                  Delete room
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
       </div>
 

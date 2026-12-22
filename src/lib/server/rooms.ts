@@ -9,10 +9,16 @@ import {
   ROOM_KEY_GRACE_MS,
 } from "@/lib/limits";
 import type { CreateRoomBody, RoomMeta } from "@/lib/validation";
-import { ROOM_TOKEN_HEADER, roomIdSchema } from "@/lib/validation";
+import { OWNER_TOKEN_HEADER, ROOM_TOKEN_HEADER, roomIdSchema } from "@/lib/validation";
+import type { BlobStore } from "./blob-store";
+import { cleanupRoom } from "./cleanup";
 import { HttpError } from "./http";
 import { enforceRateLimit } from "./ratelimit";
 import type { RoomRecord, RoomStore } from "./room-store";
+import type { Scheduler } from "./scheduler/types";
+
+/** Second sweep, for uploads that finished after expiry (docs/specs/06-cleanup.md). */
+export const SECOND_SWEEP_DELAY_MS = 60 * 60 * 1000;
 
 export function newRoomId(): string {
   return randomBytes(16).toString("base64url");
@@ -31,6 +37,7 @@ export async function reserveRoom(store: RoomStore, req: Request): Promise<{ roo
 /** POST /api/rooms. */
 export async function createRoom(
   store: RoomStore,
+  scheduler: Scheduler,
   body: CreateRoomBody,
   now = Date.now(),
 ): Promise<{ roomId: string; expiresAt: number }> {
@@ -56,6 +63,14 @@ export async function createRoom(
     expiresAt + ROOM_KEY_GRACE_MS,
   );
   if (!created) throw new HttpError("conflict", "This room already exists.");
+  // A room without scheduled cleanup must not exist: on failure, remove it and answer 500.
+  try {
+    await scheduler.scheduleCleanup(body.roomId, expiresAt, 1);
+    await scheduler.scheduleCleanup(body.roomId, expiresAt + SECOND_SWEEP_DELAY_MS, 2);
+  } catch {
+    await store.purgeRoom(body.roomId, { keepTombstone: false }).catch(() => {});
+    throw new HttpError("internal", "Could not create the room. Try again.");
+  }
   return { roomId: body.roomId, expiresAt };
 }
 
@@ -109,4 +124,25 @@ export async function getRoomMeta(store: RoomStore, req: Request, roomId: string
     limits: publicRoomLimits(),
     serverNow: Date.now(),
   };
+}
+
+/**
+ * DELETE /api/rooms/:id (docs/specs/06-cleanup.md): exists → not deleted → not expired →
+ * owner token (401 when missing or malformed, 403 when it doesn't match) → rate limit → cleanup.
+ */
+export async function deleteRoomAsOwner(
+  deps: { store: RoomStore; blobs: BlobStore },
+  req: Request,
+  roomId: string,
+): Promise<void> {
+  const room = await loadLiveRoom(deps.store, roomId);
+  const token = req.headers.get(OWNER_TOKEN_HEADER);
+  if (!token || !TOKEN_RE.test(token)) {
+    throw new HttpError("unauthorized", "Only the room's owner can delete it.");
+  }
+  if (!tokenMatches(token, room.ownerHash)) {
+    throw new HttpError("forbidden", "Only the room's owner can delete it.");
+  }
+  await enforceRateLimit(deps.store, req, "room-delete", RATE_LIMITS.roomDelete, roomId);
+  await cleanupRoom(deps, roomId, "owner");
 }

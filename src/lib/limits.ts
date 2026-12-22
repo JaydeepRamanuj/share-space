@@ -80,6 +80,8 @@ export const RATE_LIMITS = {
   signUpload: { limit: 40, windowMs: 10 * 60 * 1000 },
   /** Verify upload: counted like a post (30 per min per IP per room). */
   verifyUpload: { limit: 30, windowMs: 60 * 1000 },
+  /** Owner delete: 10 per min per IP per room. */
+  roomDelete: { limit: 10, windowMs: 60 * 1000 },
   /** Download URL: 60 per min per IP per room. */
   download: { limit: 60, windowMs: 60 * 1000 },
 } as const;

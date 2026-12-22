@@ -8,6 +8,7 @@ import {
   listItemsResponseSchema,
   postItemResponseSchema,
   reserveRoomResponseSchema,
+  OWNER_TOKEN_HEADER,
   ROOM_TOKEN_HEADER,
   roomMetaSchema,
   type ErrorCode,
@@ -70,6 +71,25 @@ const roomPath = (auth: RoomAuth) => `/api/rooms/${encodeURIComponent(auth.roomI
 
 export function getRoom(auth: RoomAuth): Promise<RoomMeta> {
   return request(roomPath(auth), { method: "GET", headers: authHeaders(auth) }, roomMetaSchema);
+}
+
+/** Owner delete: `DELETE /api/rooms/:id` with the owner token O (204, no body). */
+export async function deleteRoom(roomId: string, ownerToken: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: "DELETE",
+      headers: { [OWNER_TOKEN_HEADER]: ownerToken },
+      cache: "no-store",
+      referrerPolicy: "no-referrer",
+    });
+  } catch {
+    throw new ApiError(0, "network", "You seem to be offline. Check your connection and try again.");
+  }
+  if (res.status === 204) return;
+  const parsed = errorResponseSchema.safeParse(await res.json().catch(() => null));
+  if (parsed.success) throw new ApiError(res.status, parsed.data.error.code, parsed.data.error.message);
+  throw new ApiError(res.status, "internal", "Couldn't delete the room. Try again.");
 }
 
 export function listItems(auth: RoomAuth, since: number): Promise<ListItemsResponse> {

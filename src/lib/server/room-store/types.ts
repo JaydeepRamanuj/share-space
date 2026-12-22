@@ -100,6 +100,15 @@ export interface RoomStore {
   ): Promise<CommitUploadResult>;
   /** Remove a reservation (no-op if it is gone). */
   releaseUpload(roomId: string, reservationId: string): Promise<void>;
+  /** Set `deleted` on an existing room (no-op if it is gone). In-flight requests then get 410. */
+  markDeleted(roomId: string): Promise<void>;
+  /**
+   * Remove everything stored for a room: items, item ids, pending uploads and the room hash.
+   * With `keepTombstone`, the room hash is replaced by `createdAt`, `expiresAt` and `deleted`
+   * only (no token hashes, zero counters), keeping its expiry, so visitors still learn whether
+   * the room expired or was deleted by its owner (D-032). Safe to call more than once.
+   */
+  purgeRoom(roomId: string, opts: { keepTombstone: boolean }): Promise<void>;
   /** Sliding-window rate limit on an opaque key. */
   rateLimit(key: string, limit: number, windowMs: number): Promise<RateLimitResult>;
 }

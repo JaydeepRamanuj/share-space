@@ -82,19 +82,40 @@ export class CloudinaryBlobStore implements BlobStore {
     return `${this.base}/raw/download?${q.toString()}`;
   }
 
-  private async adminDelete(query: URLSearchParams) {
+  private async adminDelete(query: URLSearchParams): Promise<{ next_cursor?: string }> {
     const res = await this.fetchImpl(`${this.base}/resources/raw/authenticated?${query.toString()}`, {
       method: "DELETE",
       headers: { Authorization: this.adminAuth },
     });
-    if (!res.ok && res.status !== 404) throw new Error(`Cloudinary delete failed: ${res.status}`);
+    if (res.status === 404) return {};
+    if (!res.ok) throw new Error(`Cloudinary delete failed: ${res.status}`);
+    return ((await res.json().catch(() => ({}))) ?? {}) as { next_cursor?: string };
   }
 
   async delete(roomId: string, itemId: string): Promise<void> {
     await this.adminDelete(new URLSearchParams([["public_ids[]", publicIdFor(roomId, itemId)]]));
   }
 
+  /**
+   * `delete_resources_by_prefix`, repeated while Cloudinary returns `next_cursor` (it deletes
+   * at most 1000 per call), then the empty folder. A missing folder is fine.
+   */
   async deleteRoom(roomId: string): Promise<void> {
-    await this.adminDelete(new URLSearchParams({ prefix: publicIdFor(roomId) }));
+    const prefix = publicIdFor(roomId);
+    let cursor: string | undefined;
+    for (let page = 0; page < 50; page++) {
+      const q = new URLSearchParams({ prefix });
+      if (cursor) q.set("next_cursor", cursor);
+      cursor = (await this.adminDelete(q)).next_cursor;
+      if (!cursor) break;
+    }
+    const folder = await this.fetchImpl(`${this.base}/folders/${prefix.replace(/\/$/, "")}`, {
+      method: "DELETE",
+      headers: { Authorization: this.adminAuth },
+    });
+    // 404: no folder (fixed folder mode off, or already gone). 400: not empty yet; sweep 2 retries.
+    if (!folder.ok && folder.status !== 404 && folder.status !== 400) {
+      throw new Error(`Cloudinary folder delete failed: ${folder.status}`);
+    }
   }
 }

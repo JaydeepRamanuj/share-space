@@ -10,6 +10,8 @@ export const B64URL_RE = /^[A-Za-z0-9_-]+$/;
 
 /** Request header that carries base64url(T), the room access token (D-019). */
 export const ROOM_TOKEN_HEADER = "x-room-token";
+/** Owner token O for `DELETE /api/rooms/:id` (never the room key). */
+export const OWNER_TOKEN_HEADER = "x-owner-token";
 
 export const roomIdSchema = z.string().regex(ROOM_ID_RE, "Invalid room id");
 /** Item ids are client-generated: 16 random bytes, base64url (same shape as room ids). */
@@ -223,3 +225,8 @@ export function parseRoomLink(
   if (!key) return { ok: false, reason: "missing_key" };
   return { ok: true, roomId: match[1], key };
 }
+
+/** Body of a scheduler callback to `POST /api/cleanup` (docs/specs/06-cleanup.md). */
+export const cleanupPayloadSchema = z
+  .object({ roomId: roomIdSchema, sweep: z.number().int().min(1).max(2) })
+  .strict();
