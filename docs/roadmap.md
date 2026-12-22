@@ -16,7 +16,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 7 | Direct transfer | done (manual phone on mobile data ↔ computer test pending user) | [0008](./handoffs/0008-2026-12-22-phase-7-direct-transfer.md) |
 | 8 | "How it works" page | done | [0009](./handoffs/0009-2026-12-22-phase-8-how-it-works.md) |
 | 9 | Hardening, accessibility, deploy readiness | done (deploy and real-service checks pending user) | [0010](./handoffs/0010-2026-12-22-phase-9-hardening.md) |
-| 10 | Phone fixes and small UI bugs | todo | |
+| 10 | Phone fixes and small UI bugs | done (real-phone check pending user) | [0012](./handoffs/0012-2026-12-22-phase-10-phone-fixes.md) |
 | 11 | Markdown and code snippets | todo | |
 | 12 | On-device profile and recent rooms | todo | |
 | 13 | Extend room time | todo | |
