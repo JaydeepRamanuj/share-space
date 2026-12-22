@@ -86,6 +86,8 @@ export const RATE_LIMITS = {
   verifyUpload: { limit: 30, windowMs: 60 * 1000 },
   /** Owner delete: 10 per min per IP per room. */
   roomDelete: { limit: 10, windowMs: 60 * 1000 },
+  /** Owner extends the room's time: 10 per 10 min per IP per room (spec 12, Phase 13). */
+  roomExtend: { limit: 10, windowMs: 10 * 60 * 1000 },
   /** Download URL: 60 per min per IP per room. */
   download: { limit: 60, windowMs: 60 * 1000 },
   /** ICE config for direct transfer: 30 per min per IP (each PIN or connect attempt fetches it once). */

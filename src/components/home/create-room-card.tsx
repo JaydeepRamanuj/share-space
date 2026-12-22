@@ -3,26 +3,25 @@
 import { encryptionUnavailable, INSECURE_TEXT } from "@/lib/secure-context";
 import { Loader2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  defaultDurationChoice,
+  DurationPicker,
+  durationMinutes,
+  type DurationChoice,
+} from "@/components/common/duration-picker";
 import { ApiError, createRoom, reserveRoom } from "@/lib/api-client";
 import { decodeRoomKey, deriveAccessToken, generateOwnerToken, generateRoomKey, hashToken } from "@/lib/crypto";
-import { DURATION, isAllowedDuration, type DurationBounds } from "@/lib/limits";
+import type { DurationBounds } from "@/lib/limits";
 import { getProfile, rememberRoom } from "@/lib/device-store";
 import { joinedKey, NICK_KEY, readStorage, sessionOwnerKey, writeStorage } from "@/lib/storage-keys";
 import { JoinRoomForm } from "./join-room-form";
 
-const PRESET_LABELS: Record<number, string> = { 10: "10 min", 30: "30 min", 60: "1 hour" };
-
 export function CreateRoomCard({ bounds }: { bounds: DurationBounds }) {
   const router = useRouter();
-  const customId = useId();
-  const [choice, setChoice] = useState<string>(String(DURATION.defaultMinutes));
-  const [custom, setCustom] = useState("15");
+  const [duration, setDuration] = useState<DurationChoice>(defaultDurationChoice);
   const [working, setWorking] = useState(false);
   // The navigation runs in a transition, so its pending state ends on its own. A plain flag
   // left `true` after router.push stays stuck: Next.js keeps this page mounted while hidden
@@ -30,8 +29,8 @@ export function CreateRoomCard({ bounds }: { bounds: DurationBounds }) {
   const [navigating, startNavigation] = useTransition();
   const busy = working || navigating;
 
-  const minutes = choice === "custom" ? Number(custom) : Number(choice);
-  const customInvalid = choice === "custom" && !isAllowedDuration(minutes, bounds);
+  const { minutes, valid } = durationMinutes(duration, bounds);
+  const customInvalid = !valid;
 
   async function onCreate() {
     if (customInvalid || busy) return;
@@ -92,59 +91,7 @@ export function CreateRoomCard({ bounds }: { bounds: DurationBounds }) {
         </div>
       </div>
 
-      <div className="space-y-3">
-        <Label id="duration-label" className="text-sm font-medium">
-          Room lasts
-        </Label>
-        <ToggleGroup
-          type="single"
-          aria-labelledby="duration-label"
-          value={choice}
-          onValueChange={(v) => v && setChoice(v)}
-          spacing={0}
-          className="grid w-full grid-cols-4 gap-1 rounded-xl bg-muted p-1"
-        >
-          {DURATION.presets.map((p) => (
-            <ToggleGroupItem
-              key={p}
-              value={String(p)}
-              className="h-11 rounded-lg! text-base text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm"
-            >
-              {PRESET_LABELS[p]}
-            </ToggleGroupItem>
-          ))}
-          <ToggleGroupItem
-            value="custom"
-            className="h-11 rounded-lg! text-base text-muted-foreground data-[state=on]:bg-card data-[state=on]:text-foreground data-[state=on]:shadow-sm"
-          >
-            Custom
-          </ToggleGroupItem>
-        </ToggleGroup>
-
-        {choice === "custom" && (
-          <div className="flex items-center gap-3">
-            <Label htmlFor={customId} className="shrink-0 text-sm text-muted-foreground">
-              Minutes
-            </Label>
-            <Input
-              id={customId}
-              type="number"
-              inputMode="numeric"
-              min={bounds.min}
-              max={bounds.max}
-              step={1}
-              value={custom}
-              onChange={(e) => setCustom(e.target.value)}
-              aria-invalid={customInvalid || undefined}
-              aria-describedby={`${customId}-hint`}
-              className="h-11 w-28 bg-card text-base"
-            />
-            <span id={`${customId}-hint`} className={customInvalid ? "text-sm text-destructive" : "text-sm text-caption"}>
-              {bounds.min} to {bounds.max} minutes
-            </span>
-          </div>
-        )}
-      </div>
+      <DurationPicker label="Room lasts" value={duration} onChange={setDuration} bounds={bounds} />
 
       <Button size="lg" className="h-12 rounded-xl text-base" onClick={onCreate} disabled={busy || customInvalid}>
         {busy && <Loader2 className="animate-spin" aria-hidden />}

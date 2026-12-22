@@ -4,6 +4,7 @@ import { Redis } from "@upstash/redis";
 import type {
   AppendResult,
   CommitUploadResult,
+  ExtendRoomResult,
   NewFileItem,
   NewItem,
   NewRoom,
@@ -144,6 +145,24 @@ redis.call("HSET", KEYS[1], "createdAt", h[1] or "0", "expiresAt", h[2] or "0", 
   "fileCount", "0", "totalBytes", "0", "pendingFiles", "0", "pendingBytes", "0")
 redis.call("PEXPIRE", KEYS[1], ttl)
 return 1
+`;
+
+// KEYS = room hash, items list, item ids hash, pending hash. ARGV = expiresAt, keyTtlUntil, now.
+// Moves a live room's expiry forward and every key's TTL with it, in one step.
+// Returns {status, expiresAt}.
+const EXTEND_ROOM_LUA = `
+if redis.call("EXISTS", KEYS[1]) == 0 then return {"not_found", 0} end
+local h = redis.call("HMGET", KEYS[1], "expiresAt", "deleted")
+if h[2] == "1" then return {"deleted", 0} end
+local cur = tonumber(h[1] or "0")
+if cur <= tonumber(ARGV[3]) then return {"expired", 0} end
+if tonumber(ARGV[1]) <= cur then return {"ok", h[1]} end
+redis.call("HSET", KEYS[1], "expiresAt", ARGV[1])
+for i = 1, #KEYS do
+  local ttl = redis.call("PTTL", KEYS[i])
+  if ttl > 0 then redis.call("PEXPIREAT", KEYS[i], ARGV[2]) end
+end
+return {"ok", ARGV[1]}
 `;
 
 // KEYS[1] = room hash. Only touches a hash that exists (never creates one without a TTL).
@@ -300,6 +319,17 @@ export class UpstashRoomStore implements RoomStore {
 
   async releaseUpload(roomId: string, reservationId: string): Promise<void> {
     await this.redis.hdel(pendingKey(roomId), reservationId);
+  }
+
+  async extendRoom(roomId: string, expiresAt: number, keyTtlUntil: number, now: number): Promise<ExtendRoomResult> {
+    const res = (await this.redis.eval(
+      EXTEND_ROOM_LUA,
+      [roomKey(roomId), itemsKey(roomId), itemIdsKey(roomId), pendingKey(roomId)],
+      [String(expiresAt), String(keyTtlUntil), String(now)],
+    )) as [string, number | string];
+    const status = String(res[0]);
+    if (status === "ok") return { ok: true, expiresAt: Number(res[1]) };
+    return { ok: false, reason: status === "deleted" ? "deleted" : status === "expired" ? "expired" : "not_found" };
   }
 
   async markDeleted(roomId: string): Promise<void> {

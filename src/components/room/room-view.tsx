@@ -23,10 +23,12 @@ import {
   sessionOwnerKey,
   writeStorage,
 } from "@/lib/storage-keys";
-import type { Item, RoomMeta } from "@/lib/validation";
+import { EXPIRY_WARNING_MS } from "@/lib/limits";
+import type { ExtendRoomResponse, Item, RoomMeta } from "@/lib/validation";
 import { DesktopComposer, PhoneComposer } from "./composer";
 import { DeleteRoomDialog, OwnerPanel } from "./delete-room";
 import { DropOverlay } from "./drop-overlay";
+import { ExpiringBanner, ExtendRoomDialog } from "./extend-room";
 import { Feed } from "./feed";
 import type { FeedEntry } from "./feed-item";
 import { InvitePanel } from "./invite-panel";
@@ -63,6 +65,7 @@ export function RoomView({ roomId }: { roomId: string }) {
   const nickname = device.profile?.displayName || typedNickname || legacyNickname;
   const avatar = avatarForMeta(device.profile?.avatar ?? null, nickname);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [extendOpen, setExtendOpen] = useState(false);
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
   const load = useCallback(
@@ -150,7 +153,13 @@ export function RoomView({ roomId }: { roomId: string }) {
   const onGone = useCallback(() => {
     if (rc) void load(rc, { background: true });
   }, [rc, load]);
-  const feed = useRoomFeed({ rc, enabled: state.kind === "ready" && !expired, onGone });
+  // The feed reports the room's expiry on every poll: an owner's extension reaches every device.
+  const onExpiresAt = useCallback((expiresAt: number) => {
+    setState((s) =>
+      s.kind === "ready" && s.meta.expiresAt !== expiresAt ? { ...s, meta: { ...s.meta, expiresAt } } : s,
+    );
+  }, []);
+  const feed = useRoomFeed({ rc, enabled: state.kind === "ready" && !expired, onGone, onExpiresAt });
   const { addItems, rememberMine } = feed;
 
   const onStored = useCallback(
@@ -291,6 +300,11 @@ export function RoomView({ roomId }: { roomId: string }) {
     else if (rc) void load(rc, { background: true });
   }
   const onDelete = ownerToken ? () => setDeleteOpen(true) : undefined;
+  const onExtend = ownerToken ? () => setExtendOpen(true) : undefined;
+  function onExtended(res: ExtendRoomResponse) {
+    // Server clock, like meta.expiresAt: the countdown applies this tab's clock offset.
+    setState((s) => (s.kind === "ready" ? { ...s, meta: { ...s.meta, expiresAt: res.expiresAt } } : s));
+  }
 
   const onRetry = (id: string) => (uploadKeys.has(id) ? uploads.retry(id) : void feed.retry(id));
   const onDiscard = (id: string) => (uploadKeys.has(id) ? uploads.discard(id) : feed.discard(id));
@@ -303,7 +317,8 @@ export function RoomView({ roomId }: { roomId: string }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <RoomHeader roomId={roomId} remainingMs={remainingMs} link={link} onDelete={onDelete} />
+      <RoomHeader roomId={roomId} remainingMs={remainingMs} link={link} onDelete={onDelete} onExtend={onExtend} />
+      {remainingMs < EXPIRY_WARNING_MS && <ExpiringBanner onExtend={onExtend} />}
       <div className="mx-auto grid w-full max-w-7xl flex-1 gap-8 px-4 py-5 sm:px-6 md:py-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
         <main aria-label="Room feed" className="flex min-w-0 flex-col gap-6">
           <Feed
@@ -322,7 +337,7 @@ export function RoomView({ roomId }: { roomId: string }) {
         <aside aria-label="Room details" className="hidden flex-col gap-6 lg:flex">
           <InvitePanel link={link} roomId={roomId} />
           <StoragePanel meta={state.meta} />
-          {onDelete && <OwnerPanel onDelete={onDelete} />}
+          {onDelete && <OwnerPanel onDelete={onDelete} onExtend={onExtend} />}
         </aside>
       </div>
       {!isDesktop && <PhoneComposer onSend={send} onFiles={onFiles} disabled={!inRoom} />}
@@ -334,6 +349,17 @@ export function RoomView({ roomId }: { roomId: string }) {
           roomId={roomId}
           ownerToken={ownerToken}
           onDeleted={onDeleted}
+        />
+      )}
+      {ownerToken && (
+        <ExtendRoomDialog
+          open={extendOpen}
+          onOpenChange={setExtendOpen}
+          roomId={roomId}
+          ownerToken={ownerToken}
+          bounds={state.meta.durationBounds}
+          onExtended={onExtended}
+          onGone={onGone}
         />
       )}
       {!inRoom && isDesktop && (

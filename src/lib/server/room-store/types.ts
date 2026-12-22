@@ -48,6 +48,11 @@ export type CommitUploadResult =
 
 export type AppendResult = { created: boolean; item: StoredItem };
 
+/** Result of extending a room: the expiry it has now (never lowered). */
+export type ExtendRoomResult =
+  | { ok: true; expiresAt: number }
+  | { ok: false; reason: "not_found" | "deleted" | "expired" };
+
 export type RateLimitResult = { ok: true } | { ok: false; retryAfterMs: number };
 
 /**
@@ -100,6 +105,13 @@ export interface RoomStore {
   ): Promise<CommitUploadResult>;
   /** Remove a reservation (no-op if it is gone). */
   releaseUpload(roomId: string, reservationId: string): Promise<void>;
+  /**
+   * Atomically move a live room's expiry to `expiresAt` and every key of the room (hash, items,
+   * item ids, pending uploads) to expire at `keyTtlUntil`. Only a room that exists, is not
+   * deleted and has not expired at `now` is changed, and only forward: a lower `expiresAt`
+   * leaves it as it is. Returns the expiry the room has afterwards.
+   */
+  extendRoom(roomId: string, expiresAt: number, keyTtlUntil: number, now: number): Promise<ExtendRoomResult>;
   /** Set `deleted` on an existing room (no-op if it is gone). In-flight requests then get 410. */
   markDeleted(roomId: string): Promise<void>;
   /**

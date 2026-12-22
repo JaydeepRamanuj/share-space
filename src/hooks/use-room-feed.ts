@@ -47,6 +47,8 @@ type Options = {
   enabled: boolean;
   /** The room is gone (404/410) or the key is wrong (401): the caller re-checks the room. */
   onGone: () => void;
+  /** Each poll reports the room's expiry (server clock), so an extension shows on every device. */
+  onExpiresAt?: (expiresAt: number) => void;
 };
 
 function readMine(roomId: string): Set<string> {
@@ -103,7 +105,7 @@ function sendErrorMessage(err: unknown): string {
  * fetches at once on focus, backs off to 10 s when offline, and sends with an
  * optimistic item that can be retried (the item id makes retries idempotent).
  */
-export function useRoomFeed({ rc, enabled, onGone }: Options) {
+export function useRoomFeed({ rc, enabled, onGone, onExpiresAt }: Options) {
   const roomId = rc?.roomId ?? "";
   const [items, setItems] = useState<FeedItem[]>([]);
   const [pending, setPending] = useState<PendingItem[]>([]);
@@ -119,9 +121,11 @@ export function useRoomFeed({ rc, enabled, onGone }: Options) {
   /** Ciphertext per pending id, so a retry re-sends the same bytes (idempotent on the id). */
   const sealedRef = useRef(new Map<string, { meta: string; body: string }>());
   const onGoneRef = useRef(onGone);
+  const onExpiresAtRef = useRef(onExpiresAt);
   useEffect(() => {
     onGoneRef.current = onGone;
-  }, [onGone]);
+    onExpiresAtRef.current = onExpiresAt;
+  }, [onGone, onExpiresAt]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -150,6 +154,7 @@ export function useRoomFeed({ rc, enabled, onGone }: Options) {
         const res = await listItems(rc, nextRef.current);
         merge(await Promise.all(res.items.map((item) => decryptItem(rc, item))));
         nextRef.current = Math.max(nextRef.current, res.next);
+        onExpiresAtRef.current?.(res.expiresAt);
         if (res.items.length < LIMITS.feedPageSize) break;
       }
       setOffline(false);

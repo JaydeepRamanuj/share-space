@@ -3,6 +3,7 @@ import type { Item, ListItemsResponse, PostItemBody, SignUploadResponse, UploadT
 import {
   createRoomResponseSchema,
   errorResponseSchema,
+  extendRoomResponseSchema,
   fileUrlResponseSchema,
   signUploadResponseSchema,
   listItemsResponseSchema,
@@ -90,6 +91,15 @@ export async function deleteRoom(roomId: string, ownerToken: string): Promise<vo
   const parsed = errorResponseSchema.safeParse(await res.json().catch(() => null));
   if (parsed.success) throw new ApiError(res.status, parsed.data.error.code, parsed.data.error.message);
   throw new ApiError(res.status, "internal", "Couldn't delete the room. Try again.");
+}
+
+/** Owner extends the room: `PATCH /api/rooms/:id` with the owner token O. */
+export function extendRoom(roomId: string, ownerToken: string, addMinutes: number) {
+  return request(
+    `/api/rooms/${encodeURIComponent(roomId)}`,
+    { method: "PATCH", headers: { [OWNER_TOKEN_HEADER]: ownerToken }, body: JSON.stringify({ addMinutes }) },
+    extendRoomResponseSchema,
+  );
 }
 
 export function listItems(auth: RoomAuth, since: number): Promise<ListItemsResponse> {

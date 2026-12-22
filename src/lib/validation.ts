@@ -35,6 +35,20 @@ export const createRoomBodySchema = z
   .strict();
 export type CreateRoomBody = z.infer<typeof createRoomBodySchema>;
 
+/** PATCH /api/rooms/:id body (owner extends the room's time). */
+export const extendRoomBodySchema = z.object({ addMinutes: z.number().int().positive() }).strict();
+export type ExtendRoomBody = z.infer<typeof extendRoomBodySchema>;
+
+export const extendRoomResponseSchema = z
+  .object({
+    expiresAt: z.number().int(),
+    serverNow: z.number().int(),
+    /** False when the room already had the most time it can have (D-049). */
+    extended: z.boolean(),
+  })
+  .strict();
+export type ExtendRoomResponse = z.infer<typeof extendRoomResponseSchema>;
+
 export const reserveRoomResponseSchema = z.object({ roomId: roomIdSchema }).strict();
 
 export const createRoomResponseSchema = z
@@ -50,6 +64,10 @@ export const roomLimitsSchema = z
   })
   .strict();
 
+export const durationBoundsSchema = z
+  .object({ min: z.number().int().positive(), max: z.number().int().positive() })
+  .strict();
+
 export const roomMetaSchema = z
   .object({
     roomId: roomIdSchema,
@@ -58,6 +76,8 @@ export const roomMetaSchema = z
     fileCount: z.number().int().nonnegative(),
     totalBytes: z.number().int().nonnegative(),
     limits: roomLimitsSchema,
+    /** Allowed room durations, also the bounds of one extension (D-049). */
+    durationBounds: durationBoundsSchema,
     /** Server clock at response time, so clients can correct their countdown. */
     serverNow: z.number().int(),
   })
@@ -157,7 +177,12 @@ export type VerifyUploadBody = z.infer<typeof verifyUploadBodySchema>;
 export const fileUrlResponseSchema = z.object({ url: z.string().min(1), expiresAt: z.number().int() }).strict();
 
 export const listItemsResponseSchema = z
-  .object({ items: z.array(itemSchema), next: z.number().int().nonnegative() })
+  .object({
+    items: z.array(itemSchema),
+    next: z.number().int().nonnegative(),
+    /** The room's current expiry (server clock), so other devices see an extension. */
+    expiresAt: z.number().int(),
+  })
   .strict();
 export type ListItemsResponse = z.infer<typeof listItemsResponseSchema>;
 

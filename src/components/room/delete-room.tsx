@@ -80,15 +80,20 @@ export function DeleteRoomDialog({
 }
 
 /** Desktop side card from the mockup: "You own this room". */
-export function OwnerPanel({ onDelete }: { onDelete: () => void }) {
+export function OwnerPanel({ onDelete, onExtend }: { onDelete: () => void; onExtend?: () => void }) {
   return (
     <section aria-labelledby="owner-title" className="rounded-2xl border bg-card p-6" data-testid="owner-panel">
       <h2 id="owner-title" className="mb-2 text-lg font-semibold">
         You own this room
       </h2>
       <p className="mb-4 text-sm text-muted-foreground">
-        Delete it now to remove every message and file for everyone.
+        Give everyone more time, or delete it now to remove every message and file for everyone.
       </p>
+      {onExtend && (
+        <Button variant="outline" className="mb-3 h-10 w-full" onClick={onExtend}>
+          Extend time
+        </Button>
+      )}
       <Button
         variant="outline"
         className="h-10 w-full border-red-200 text-red-700 hover:bg-red-50 hover:text-red-800"

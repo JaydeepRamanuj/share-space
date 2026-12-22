@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Lock, Share, Trash2 } from "lucide-react";
+import { Ellipsis, Lock, Share, TimerReset, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Logo, LogoMark } from "@/components/common/logo";
 import { ProfileButton } from "@/components/common/profile-panel";
@@ -24,12 +24,15 @@ export function RoomHeader({
   remainingMs,
   link,
   onDelete,
+  onExtend,
 }: {
   roomId: string;
   remainingMs: number;
   link: string;
   /** Set only for the room's owner (owner token in localStorage). */
   onDelete?: () => void;
+  /** Set only for the room's owner, like onDelete. */
+  onExtend?: () => void;
 }) {
   const [inviteOpen, setInviteOpen] = useState(false);
   // The dialog is opened from state, not a Radix trigger, so return focus to the button by hand.
@@ -74,6 +77,12 @@ export function RoomHeader({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
+                {onExtend && (
+                  <DropdownMenuItem onSelect={onExtend}>
+                    <TimerReset aria-hidden />
+                    Extend time
+                  </DropdownMenuItem>
+                )}
                 <DropdownMenuItem variant="destructive" onSelect={onDelete}>
                   <Trash2 aria-hidden />
                   Delete room

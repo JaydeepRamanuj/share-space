@@ -224,7 +224,7 @@ describe("GET /api/rooms/:id/items", () => {
     const { res, body } = await list(room.roomId);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(body).toEqual({ items: [], next: 0 });
+    expect(body).toEqual({ items: [], next: 0, expiresAt: expect.any(Number) });
   });
 
   it("pages with since: at most 100 per response, next = last index + 1", async () => {
@@ -242,7 +242,7 @@ describe("GET /api/rooms/:id/items", () => {
     expect(second.body.items.map((i: { index: number }) => i.index)).toEqual([100, 101, 102, 103, 104]);
     expect(second.body.next).toBe(105);
     const none = await list(room.roomId, 105);
-    expect(none.body).toEqual({ items: [], next: 105 });
+    expect(none.body).toEqual({ items: [], next: 105, expiresAt: expect.any(Number) });
   });
 
   it("rejects a bad since (400)", async () => {

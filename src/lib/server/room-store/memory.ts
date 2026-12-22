@@ -2,6 +2,7 @@ import "server-only";
 import type {
   AppendResult,
   CommitUploadResult,
+  ExtendRoomResult,
   NewFileItem,
   NewItem,
   NewRoom,
@@ -142,6 +143,21 @@ export class MemoryRoomStore implements RoomStore {
     this.state.pending.get(roomId)?.delete(reservationId);
   }
 
+  async extendRoom(roomId: string, expiresAt: number, keyTtlUntil: number, now: number): Promise<ExtendRoomResult> {
+    const entry = this.state.rooms.get(roomId);
+    const room = this.liveRoom(roomId);
+    if (!entry || !room) return { ok: false, reason: "not_found" };
+    if (room.deleted) return { ok: false, reason: "deleted" };
+    if (room.expiresAt <= now) return { ok: false, reason: "expired" };
+    if (expiresAt <= room.expiresAt) return { ok: true, expiresAt: room.expiresAt };
+    room.expiresAt = expiresAt;
+    entry.keyTtlUntil = Math.max(entry.keyTtlUntil, keyTtlUntil);
+    const items = this.liveItems(roomId);
+    if (items) items.keyTtlUntil = Math.max(items.keyTtlUntil, keyTtlUntil);
+    // Pending uploads live as long as the room entry here (see reserveUpload).
+    return { ok: true, expiresAt };
+  }
+
   async markDeleted(roomId: string): Promise<void> {
     const room = this.liveRoom(roomId);
     if (room) room.deleted = true;
@@ -202,6 +218,14 @@ export class MemoryRoomStore implements RoomStore {
     }
     for (const [id, p] of pending) if (p.expiresAt <= now) pending.delete(id);
     return pending;
+  }
+
+  /** Test helper: when the room's keys expire (null when absent). */
+  keyTtls(roomId: string) {
+    return {
+      room: this.state.rooms.get(roomId)?.keyTtlUntil ?? null,
+      items: this.state.items.get(roomId)?.keyTtlUntil ?? null,
+    };
   }
 
   /** Test helper: everything the store holds (used to check it holds no plaintext). */

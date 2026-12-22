@@ -184,6 +184,27 @@ for (const [name, make, enabled] of drivers) {
       });
     });
 
+    it("extendRoom moves a live room's expiry forward only", async () => {
+      const store = make();
+      const id = newId();
+      const now = Date.now();
+      const room = { id, createdAt: now, expiresAt: now + 60_000 };
+      await store.createRoom(room, now + 120_000);
+      await store.appendItem(id, { id: newId(), createdAt: now, kind: "text", meta: "m", body: "b" }, now + 120_000);
+      expect(await store.extendRoom(id, now + 300_000, now + 400_000, now)).toEqual({ ok: true, expiresAt: now + 300_000 });
+      expect((await store.getRoom(id))!.expiresAt).toBe(now + 300_000);
+      // Never lowered.
+      expect(await store.extendRoom(id, now + 100_000, now + 200_000, now)).toEqual({ ok: true, expiresAt: now + 300_000 });
+      expect((await store.getRoom(id))!.expiresAt).toBe(now + 300_000);
+      expect(await store.listItems(id, 0, 10)).toHaveLength(1);
+      // Expired at `now`, deleted, or missing: nothing changes.
+      expect(await store.extendRoom(id, now + 900_000, now + 900_000, now + 300_000)).toEqual({ ok: false, reason: "expired" });
+      await store.markDeleted(id);
+      expect(await store.extendRoom(id, now + 900_000, now + 900_000, now)).toEqual({ ok: false, reason: "deleted" });
+      expect((await store.getRoom(id))!.expiresAt).toBe(now + 300_000);
+      expect(await store.extendRoom(newId(), now + 900_000, now + 900_000, now)).toEqual({ ok: false, reason: "not_found" });
+    });
+
     it("markDeleted flags a room and never creates one", async () => {
       const store = make();
       const id = newId();
@@ -232,3 +253,32 @@ for (const [name, make, enabled] of drivers) {
     });
   });
 }
+
+describe.runIf(process.env.RUN_CLOUD_TESTS === "1")("Upstash extendRoom key TTLs", () => {
+  it("moves the TTL of every room key in one step", async () => {
+    const { Redis } = await import("@upstash/redis");
+    const url = process.env.UPSTASH_REDIS_REST_URL!;
+    const token = process.env.UPSTASH_REDIS_REST_TOKEN!;
+    const redis = new Redis({ url, token, automaticDeserialization: false });
+    const store = UpstashRoomStore.fromEnv(url, token);
+    const id = newId();
+    const now = Date.now();
+    await store.createRoom({ id, createdAt: now, expiresAt: now + 60_000 }, now + 120_000);
+    await store.appendItem(id, { id: newId(), createdAt: now, kind: "text", meta: "m", body: "b" }, now + 120_000);
+    await store.reserveUpload(
+      id,
+      { reservationId: newId(), itemId: newId(), size: 1, expiresAt: now + 60_000 },
+      { maxFiles: 20, maxBytes: 1000 },
+      now,
+      now + 120_000,
+    );
+    await store.extendRoom(id, now + 600_000, now + 3_600_000, now);
+    for (const key of [`room:${id}`, `room:${id}:items`, `room:${id}:itemids`, `room:${id}:pending`]) {
+      // PTTL counts from the call, so allow for the round trips since `now`.
+      const ttl = await redis.pttl(key);
+      expect(ttl).toBeGreaterThan(3_600_000 - 30_000);
+      expect(ttl).toBeLessThanOrEqual(3_600_000);
+    }
+    await store.purgeRoom(id, { keepTombstone: false });
+  });
+});

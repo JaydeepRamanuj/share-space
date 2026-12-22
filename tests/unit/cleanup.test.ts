@@ -284,7 +284,7 @@ describe("POST /api/cleanup", () => {
       body: { roomId: "ROOM", sweep: 2 },
       notBefore: 1_700_000_001,
       retries: 3,
-      deduplicationId: "cleanup-ROOM-2",
+      deduplicationId: "cleanup-ROOM-2-1700000000500",
     });
   });
 });

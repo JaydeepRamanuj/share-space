@@ -8,11 +8,11 @@ import {
   RESERVATION_TTL_MS,
   ROOM_KEY_GRACE_MS,
 } from "@/lib/limits";
-import type { CreateRoomBody, RoomMeta } from "@/lib/validation";
-import { OWNER_TOKEN_HEADER, ROOM_TOKEN_HEADER, roomIdSchema } from "@/lib/validation";
+import type { CreateRoomBody, ExtendRoomResponse, RoomMeta } from "@/lib/validation";
+import { extendRoomBodySchema, OWNER_TOKEN_HEADER, ROOM_TOKEN_HEADER, roomIdSchema } from "@/lib/validation";
 import type { BlobStore } from "./blob-store";
 import { cleanupRoom } from "./cleanup";
-import { HttpError } from "./http";
+import { HttpError, readJson } from "./http";
 import { enforceRateLimit } from "./ratelimit";
 import type { RoomRecord, RoomStore } from "./room-store";
 import type { Scheduler } from "./scheduler/types";
@@ -122,6 +122,7 @@ export async function getRoomMeta(store: RoomStore, req: Request, roomId: string
     fileCount: room.fileCount,
     totalBytes: room.totalBytes,
     limits: publicRoomLimits(),
+    durationBounds: getDurationBounds(),
     serverNow: Date.now(),
   };
 }
@@ -136,13 +137,54 @@ export async function deleteRoomAsOwner(
   roomId: string,
 ): Promise<void> {
   const room = await loadLiveRoom(deps.store, roomId);
-  const token = req.headers.get(OWNER_TOKEN_HEADER);
-  if (!token || !TOKEN_RE.test(token)) {
-    throw new HttpError("unauthorized", "Only the room's owner can delete it.");
-  }
-  if (!tokenMatches(token, room.ownerHash)) {
-    throw new HttpError("forbidden", "Only the room's owner can delete it.");
-  }
+  checkOwnerToken(req, room, "Only the room's owner can delete it.");
   await enforceRateLimit(deps.store, req, "room-delete", RATE_LIMITS.roomDelete, roomId);
   await cleanupRoom(deps, roomId, "owner");
+}
+
+/** Owner token check: 401 when missing or malformed, 403 when it doesn't match. */
+function checkOwnerToken(req: Request, room: RoomRecord, message: string) {
+  const token = req.headers.get(OWNER_TOKEN_HEADER);
+  if (!token || !TOKEN_RE.test(token)) throw new HttpError("unauthorized", message);
+  if (!tokenMatches(token, room.ownerHash)) throw new HttpError("forbidden", message);
+}
+
+/**
+ * PATCH /api/rooms/:id (docs/specs/12-v2-improvements.md, Phase 13): exists → not deleted →
+ * not expired → owner token → rate limit → body → extend. The new expiry is at most
+ * `now + ROOM_MAX_MINUTES` (D-049). Cleanup is scheduled for the new time before the room
+ * changes, so an extended room always has a sweep; the old jobs find a live room (`not_due`).
+ */
+export async function extendRoomAsOwner(
+  deps: { store: RoomStore; scheduler: Scheduler },
+  req: Request,
+  roomId: string,
+): Promise<ExtendRoomResponse> {
+  const { store, scheduler } = deps;
+  const room = await loadLiveRoom(store, roomId);
+  checkOwnerToken(req, room, "Only the room's owner can extend it.");
+  await enforceRateLimit(store, req, "room-extend", RATE_LIMITS.roomExtend, roomId);
+  const body = await readJson(req, extendRoomBodySchema);
+  const bounds = getDurationBounds();
+  if (!isAllowedDuration(body.addMinutes, bounds)) {
+    throw new HttpError("bad_request", `You can add between ${bounds.min} and ${bounds.max} minutes.`);
+  }
+  const now = Date.now();
+  const target = Math.min(room.expiresAt + body.addMinutes * 60_000, now + bounds.max * 60_000);
+  if (target <= room.expiresAt) return { expiresAt: room.expiresAt, serverNow: now, extended: false };
+  try {
+    await scheduler.scheduleCleanup(roomId, target, 1);
+    await scheduler.scheduleCleanup(roomId, target + SECOND_SWEEP_DELAY_MS, 2);
+  } catch {
+    throw new HttpError("internal", "Could not extend the room. Try again.");
+  }
+  const res = await store.extendRoom(roomId, target, target + ROOM_KEY_GRACE_MS, now);
+  if (!res.ok) {
+    if (res.reason === "not_found") throw new HttpError("not_found", "This room does not exist.");
+    throw new HttpError(
+      "gone",
+      res.reason === "deleted" ? "This room was deleted by its owner." : "This room has expired.",
+    );
+  }
+  return { expiresAt: res.expiresAt, serverNow: Date.now(), extended: res.expiresAt > room.expiresAt };
 }

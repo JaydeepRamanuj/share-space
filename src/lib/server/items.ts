@@ -15,13 +15,13 @@ import { loadAuthorizedRoom } from "./rooms";
 
 /** GET /api/rooms/:id/items?since=n */
 export async function listRoomItems(store: RoomStore, req: Request, roomId: string): Promise<ListItemsResponse> {
-  await loadAuthorizedRoom(store, req, roomId);
+  const room = await loadAuthorizedRoom(store, req, roomId);
   await enforceRateLimit(store, req, "feed-read", RATE_LIMITS.feedRead, roomId);
   const raw = new URL(req.url).searchParams.get("since") ?? "0";
   const since = sinceSchema.safeParse(raw);
   if (!since.success) throw new HttpError("bad_request", "Invalid since parameter.");
   const items = await store.listItems(roomId, since.data, LIMITS.feedPageSize);
-  return { items, next: since.data + items.length };
+  return { items, next: since.data + items.length, expiresAt: room.expiresAt };
 }
 
 /** Read a POST item body with a size cap, so a huge request is refused (413) before it is parsed. */

@@ -48,7 +48,8 @@ export class QStashScheduler implements Scheduler {
       body,
       notBefore: Math.ceil(at / 1000),
       retries: 3,
-      deduplicationId: `cleanup-${roomId}-${sweep}`,
+      // The time is part of the id: an extended room schedules new sweeps for the same room.
+      deduplicationId: `cleanup-${roomId}-${sweep}-${at}`,
     });
   }
 
