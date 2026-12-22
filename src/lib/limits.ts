@@ -20,6 +20,8 @@ export const LIMITS = {
   maxTextPlaintextBytes: 500 * KB,
   /** Text files larger than this are download-only. */
   textPreviewCutoffBytes: 500 * KB,
+  /** Text longer than this is shown without highlighting (no worker; D-029). */
+  highlightMaxBytes: 50 * KB,
   maxMetaBytes: 4 * KB,
   /**
    * Max stored text body: base64 of the 500 KB plaintext plus AES-GCM overhead.

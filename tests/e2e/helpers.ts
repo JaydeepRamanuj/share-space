@@ -34,3 +34,21 @@ export async function sendMessage(page: Page, text: string) {
 
 export const feedItem = (page: Page, text: string) =>
   page.getByTestId("feed-item").filter({ has: page.getByTestId("feed-item-text").getByText(text, { exact: true }) });
+
+/** Pick files with the desktop composer's File tab. */
+export async function pickFiles(page: Page, files: Array<{ name: string; buffer: Buffer; mimeType?: string }>) {
+  await page.getByRole("tab", { name: "File" }).click();
+  await page.getByTestId("file-input").setInputFiles(
+    files.map((f) => ({ name: f.name, mimeType: f.mimeType ?? "application/octet-stream", buffer: f.buffer })),
+  );
+}
+
+export const fileCard = (page: Page, name: string) =>
+  page.getByTestId("file-card").filter({ has: page.getByTestId("file-name").getByText(name, { exact: true }) });
+
+/** Wait until an upload is stored (its download button appears). */
+export async function waitStored(page: Page, name: string) {
+  await expect(fileCard(page, name).getByRole("button", { name: `Download ${name}` })).toBeVisible({
+    timeout: 60_000,
+  });
+}

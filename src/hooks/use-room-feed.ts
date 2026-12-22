@@ -27,6 +27,8 @@ export type PendingItem = {
   /** Plaintext, kept in memory only for display. */
   text: string;
   nickname: string;
+  /** Snippet language id; unset for plain messages. */
+  snippet?: string;
   /** Client clock, ms. */
   createdAt: number;
   status: "sending" | "failed";
@@ -206,12 +208,15 @@ export function useRoomFeed({ rc, enabled, onGone }: Options) {
   );
 
   const deliver = useCallback(
-    async (p: Pick<PendingItem, "id" | "text" | "nickname">): Promise<SendResult> => {
+    async (p: Pick<PendingItem, "id" | "text" | "nickname" | "snippet">): Promise<SendResult> => {
       try {
         if (!rc) throw new Error("No room key");
         let sealed = sealedRef.current.get(p.id);
         if (!sealed) {
-          const meta: ItemMeta = { nickname: p.nickname, type: "text" };
+          const meta: ItemMeta =
+            p.snippet === undefined
+              ? { nickname: p.nickname, type: "text" }
+              : { nickname: p.nickname, type: "snippet", language: p.snippet };
           const [m, b] = await Promise.all([
             encryptString(rc, p.id, "meta", JSON.stringify(meta)),
             encryptString(rc, p.id, "body", p.text),
@@ -237,13 +242,17 @@ export function useRoomFeed({ rc, enabled, onGone }: Options) {
     [rc, merge, rememberMine],
   );
 
-  /** Send a text message. Nickname and text are encrypted before they leave the device. */
+  /**
+   * Send a text message, or a code snippet when `snippet` (a language id) is given.
+   * Nickname, text and language are encrypted before they leave the device.
+   */
   const send = useCallback(
-    (text: string, nickname: string) => {
+    (text: string, nickname: string, snippet?: string) => {
       const p: PendingItem = {
         id: randomBase64Url(16),
         text,
         nickname,
+        snippet,
         createdAt: Date.now(),
         status: "sending",
       };

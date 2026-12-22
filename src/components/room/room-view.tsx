@@ -8,7 +8,7 @@ import { useCountdown } from "@/hooks/use-countdown";
 import { useRoomFeed } from "@/hooks/use-room-feed";
 import { ApiError, getRoom } from "@/lib/api-client";
 import { importRoomKey, type RoomCrypto } from "@/lib/crypto";
-import { downloadFile } from "@/lib/file-download";
+import { downloadFile, loadFilePlaintext } from "@/lib/file-download";
 import { roomLink, takeRoomKey } from "@/lib/room-key";
 import { joinedKey, NICK_KEY, readStorage, writeStorage } from "@/lib/storage-keys";
 import type { Item, RoomMeta } from "@/lib/validation";
@@ -162,7 +162,12 @@ export function RoomView({ roomId }: { roomId: string }) {
             : null,
         };
       }
-      return { ...common, kind: "text" as const, text: item.meta ? item.text : null };
+      return {
+        ...common,
+        kind: "text" as const,
+        text: item.meta ? item.text : null,
+        snippet: item.meta?.type === "snippet" ? (item.meta.language ?? "plaintext") : undefined,
+      };
     });
     const pending: FeedEntry[] = feed.pending.map((p) => ({
       id: p.id,
@@ -171,6 +176,7 @@ export function RoomView({ roomId }: { roomId: string }) {
       createdAt: p.createdAt,
       kind: "text",
       text: p.text,
+      snippet: p.snippet,
       status: p.status,
       error: p.error,
     }));
@@ -203,7 +209,7 @@ export function RoomView({ roomId }: { roomId: string }) {
     setJoined(true);
   }
 
-  const send = (text: string) => feed.send(text, nickname);
+  const send = (text: string, snippet?: string) => feed.send(text, nickname, snippet);
 
   function onFiles(files: File[]) {
     const res = uploads.addFiles(files);
@@ -213,6 +219,11 @@ export function RoomView({ roomId }: { roomId: string }) {
   async function onDownload(entry: FeedEntry) {
     if (!rc || entry.kind !== "file" || !entry.file) return;
     await downloadFile(rc, entry.id, entry.file.name);
+  }
+
+  function onLoadFile(entry: FeedEntry) {
+    if (!rc) return Promise.reject(new Error("No room key"));
+    return loadFilePlaintext(rc, entry.id);
   }
 
   const onRetry = (id: string) => (uploadKeys.has(id) ? uploads.retry(id) : void feed.retry(id));
@@ -236,6 +247,7 @@ export function RoomView({ roomId }: { roomId: string }) {
             onRetry={onRetry}
             onDiscard={onDiscard}
             onDownload={onDownload}
+            onLoadFile={onLoadFile}
           />
           {isDesktop && <DesktopComposer onSend={send} onFiles={onFiles} disabled={!joined} />}
         </main>

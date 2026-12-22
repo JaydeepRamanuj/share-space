@@ -1,17 +1,12 @@
 import type { NextConfig } from "next";
+import { SECURITY_HEADERS } from "./src/lib/csp";
 
 const nextConfig: NextConfig = {
-  // Room links carry the key in the fragment (docs/specs/03-encryption.md). The full
-  // header set (CSP etc.) comes in phase 9.
+  // docs/specs/09-security.md. The CSP (with a per-request nonce) is set in src/proxy.ts.
   async headers() {
     return [
-      {
-        source: "/:path*",
-        headers: [
-          { key: "Referrer-Policy", value: "no-referrer" },
-          { key: "X-Content-Type-Options", value: "nosniff" },
-        ],
-      },
+      { source: "/:path*", headers: [...SECURITY_HEADERS] },
+      { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
     ];
   },
   cacheComponents: true,

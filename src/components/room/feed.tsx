@@ -32,6 +32,7 @@ export function Feed({
   onRetry,
   onDiscard,
   onDownload,
+  onLoadFile,
 }: {
   entries: FeedEntry[];
   loaded: boolean;
@@ -41,6 +42,7 @@ export function Feed({
   onRetry: (id: string) => void;
   onDiscard: (id: string) => void;
   onDownload: (entry: FeedEntry) => Promise<void>;
+  onLoadFile: (entry: FeedEntry) => Promise<Uint8Array<ArrayBuffer>>;
 }) {
   const now = useNow(15_000);
   const atBottomRef = useRef(true);
@@ -123,6 +125,7 @@ export function Feed({
             }
             onDiscard={e.status === "failed" ? () => onDiscard(e.id) : undefined}
             onDownload={e.kind === "file" && e.status === "sent" && e.file ? () => onDownload(e) : undefined}
+            onLoadFile={e.kind === "file" && e.status === "sent" && e.file ? () => onLoadFile(e) : undefined}
           />
         ))}
       </div>

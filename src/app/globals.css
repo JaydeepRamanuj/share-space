@@ -157,3 +157,32 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Rendered markdown in previews (docs/specs/05-previews.md). Small and readable, no plugin. */
+@layer components {
+  .markdown-body {
+    @apply text-[15px] leading-relaxed text-foreground break-words;
+  }
+  .markdown-body > * + * {
+    @apply mt-3;
+  }
+  .markdown-body h1 { @apply text-xl font-semibold; }
+  .markdown-body h2 { @apply text-lg font-semibold; }
+  .markdown-body h3,
+  .markdown-body h4,
+  .markdown-body h5,
+  .markdown-body h6 { @apply text-base font-semibold; }
+  .markdown-body a { @apply text-brand underline underline-offset-2; }
+  .markdown-body ul { @apply list-disc pl-6; }
+  .markdown-body ol { @apply list-decimal pl-6; }
+  .markdown-body li + li { @apply mt-1; }
+  .markdown-body blockquote { @apply border-l-4 pl-4 text-muted-foreground; }
+  .markdown-body code { @apply rounded bg-muted px-1 py-0.5 font-mono text-[13px]; }
+  .markdown-body pre { @apply overflow-x-auto rounded-lg bg-muted p-3; }
+  .markdown-body pre code { @apply bg-transparent p-0; }
+  .markdown-body hr { @apply border-border; }
+  .markdown-body table { @apply block overflow-x-auto border-collapse text-sm; }
+  .markdown-body th,
+  .markdown-body td { @apply border px-3 py-1.5 text-left; }
+  .markdown-body input[type="checkbox"] { @apply mr-1.5 align-middle; }
+}

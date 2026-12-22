@@ -1,13 +1,17 @@
 "use client";
 
 import { AlertCircle, Check, Copy, Download, Loader2, RotateCcw, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { UploadStage } from "@/hooks/use-file-uploads";
+import { saveBytes } from "@/lib/file-download";
 import { fileBadge, formatBytes, formatRelativeTime, initials } from "@/lib/format";
+import { detectPreview, snippetHighlightLang, snippetLanguage, type PreviewKind } from "@/lib/preview";
 import { cn } from "@/lib/utils";
+import { ImagePreview, TextFilePreview } from "./preview/file-preview";
+import { TextCard } from "./preview/text-card";
 
 /** Avatar colours for other people, picked from the nickname so everyone sees the same one. */
 const AVATAR_COLORS = [
@@ -85,6 +89,8 @@ export type FeedEntry = {
       kind: "text";
       /** null when the item could not be read. */
       text: string | null;
+      /** Set for code snippets: the language id from the encrypted meta (untrusted). */
+      snippet?: string;
     }
   | {
       kind: "file";
@@ -116,9 +122,12 @@ function stageLabel(stage: UploadStage, progress: number): string {
 function FileCard({
   entry,
   onDownload,
+  note,
 }: {
   entry: Extract<FeedEntry, { kind: "file" }>;
   onDownload?: () => Promise<void>;
+  /** "download only" / "too large to preview" after the size. */
+  note?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const file = entry.file;
@@ -150,7 +159,6 @@ function FileCard({
         "flex w-full max-w-md flex-col gap-3 rounded-2xl border bg-card p-3 sm:p-4",
         entry.status === "failed" && "border-destructive-border",
       )}
-      data-testid="file-card"
     >
       <div className="flex items-center gap-3 sm:gap-4">
         <span
@@ -169,6 +177,7 @@ function FileCard({
           <p className="text-sm text-caption">
             {formatBytes(file.size)}
             {upload && entry.status !== "failed" && <> · {stageLabel(upload.stage, upload.progress)}</>}
+            {!upload && note && <span data-testid="file-note"> · {note}</span>}
           </p>
         </div>
         {entry.status === "sent" && onDownload && (
@@ -196,6 +205,58 @@ function FileCard({
   );
 }
 
+const NOTES: Partial<Record<PreviewKind, string>> = {
+  other: "download only",
+  too_big: "too large to preview",
+};
+
+/** A stored file: a preview when the type allows one (spec 05), else the plain file card. */
+function FileItem({
+  entry,
+  onDownload,
+  onLoadFile,
+}: {
+  entry: Extract<FeedEntry, { kind: "file" }>;
+  onDownload?: () => Promise<void>;
+  onLoadFile?: () => Promise<Uint8Array<ArrayBuffer>>;
+}) {
+  const file = entry.file;
+  const info = file ? detectPreview(file) : null;
+  let body: ReactNode;
+  if (!file || !info || entry.upload || entry.status !== "sent" || !onLoadFile || !onDownload) {
+    body = <FileCard entry={entry} onDownload={onDownload} />;
+  } else if (info.kind === "image") {
+    body = <ImagePreview name={file.name} size={file.size} load={onLoadFile} onDownload={onDownload} />;
+  } else if (info.kind === "too_big" || info.kind === "other") {
+    body = <FileCard entry={entry} onDownload={onDownload} note={NOTES[info.kind]} />;
+  } else {
+    body = <TextFilePreview name={file.name} size={file.size} info={info} load={onLoadFile} onDownload={onDownload} />;
+  }
+  return (
+    <div className="min-w-0" data-testid="file-card" data-preview={info?.kind ?? "unreadable"}>
+      {body}
+    </div>
+  );
+}
+
+/** Code snippet card (room-desktop.png): language badge, "snippet", Copy and Download. */
+function SnippetCard({ text, languageId }: { text: string; languageId: string }) {
+  const lang = snippetLanguage(languageId);
+  const hl = snippetHighlightLang(lang);
+  return (
+    <TextCard
+      testId="snippet-card"
+      badge={lang.label}
+      subtitle="snippet"
+      text={text}
+      view={lang.id === "markdown" ? "markdown" : hl ? "code" : "plain"}
+      lang={hl}
+      onDownload={() => saveBytes(text, `snippet.${lang.ext}`)}
+      downloadAriaLabel="Download snippet"
+    />
+  );
+}
+
 export function FeedItem({
   entry,
   now,
@@ -203,6 +264,7 @@ export function FeedItem({
   onRetry,
   onDiscard,
   onDownload,
+  onLoadFile,
 }: {
   entry: FeedEntry;
   now: number;
@@ -210,6 +272,7 @@ export function FeedItem({
   onRetry?: () => void;
   onDiscard?: () => void;
   onDownload?: () => Promise<void>;
+  onLoadFile?: () => Promise<Uint8Array<ArrayBuffer>>;
 }) {
   const name = entry.mine ? "You" : entry.nickname;
   const time = entry.status === "sent" ? formatRelativeTime(entry.createdAt, now, compact ? "short" : "long") : null;
@@ -234,7 +297,11 @@ export function FeedItem({
           )}
         </p>
         {entry.kind === "file" ? (
-          <FileCard entry={entry} onDownload={onDownload} />
+          <FileItem entry={entry} onDownload={onDownload} onLoadFile={onLoadFile} />
+        ) : entry.snippet !== undefined && entry.text !== null ? (
+          <div className={cn("min-w-0", entry.status === "sending" && "opacity-70")}>
+            <SnippetCard text={entry.text} languageId={entry.snippet} />
+          </div>
         ) : (
         <div
           className={cn(

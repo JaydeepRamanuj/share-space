@@ -2,15 +2,38 @@ import { fetchBlob, getFileUrl } from "./api-client";
 import { decryptBytes, type RoomCrypto } from "./crypto";
 
 /**
- * Download a file item: get a short-lived URL, fetch the ciphertext, decrypt it here and
- * save it under its decrypted name. Saved as application/octet-stream so the browser never
- * renders shared content.
+ * Decrypted file bytes, kept in memory per item so a preview and a later download share
+ * one fetch. Room totals are capped at 50 MB, so this stays small. Failed loads are dropped
+ * so they can be retried.
  */
-export async function downloadFile(rc: RoomCrypto, itemId: string, fileName: string): Promise<void> {
-  const { url } = await getFileUrl(rc, itemId);
-  const sealed = await fetchBlob(url);
-  const plain = await decryptBytes(rc, itemId, "file", sealed);
-  const href = URL.createObjectURL(new Blob([plain], { type: "application/octet-stream" }));
+const plaintextCache = new Map<string, Promise<Uint8Array<ArrayBuffer>>>();
+
+function cacheKey(rc: RoomCrypto, itemId: string) {
+  return `${rc.roomId}/${itemId}`;
+}
+
+/** Get a short-lived URL, fetch the ciphertext and decrypt it here. */
+export function loadFilePlaintext(rc: RoomCrypto, itemId: string): Promise<Uint8Array<ArrayBuffer>> {
+  const key = cacheKey(rc, itemId);
+  let p = plaintextCache.get(key);
+  if (!p) {
+    p = (async () => {
+      const { url } = await getFileUrl(rc, itemId);
+      const sealed = await fetchBlob(url);
+      return decryptBytes(rc, itemId, "file", sealed);
+    })();
+    p.catch(() => plaintextCache.delete(key));
+    plaintextCache.set(key, p);
+  }
+  return p;
+}
+
+/**
+ * Save bytes under a name. Always application/octet-stream so the browser never renders
+ * shared content (D-026).
+ */
+export function saveBytes(data: BlobPart, fileName: string): void {
+  const href = URL.createObjectURL(new Blob([data], { type: "application/octet-stream" }));
   const a = document.createElement("a");
   a.href = href;
   a.download = fileName;
@@ -19,4 +42,9 @@ export async function downloadFile(rc: RoomCrypto, itemId: string, fileName: str
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(href), 60_000);
+}
+
+/** Download a file item and save it under its decrypted name. */
+export async function downloadFile(rc: RoomCrypto, itemId: string, fileName: string): Promise<void> {
+  saveBytes(await loadFilePlaintext(rc, itemId), fileName);
 }

@@ -37,3 +37,18 @@ test("phone composer sends with the button; Enter adds a line", async ({ page })
   await expect(page.getByTestId("feed-item")).toHaveAttribute("data-status", "sent");
   await expect(page.getByText("now", { exact: true })).toBeVisible();
 });
+
+test("phone: + menu opens snippet mode with a language picker", async ({ page }) => {
+  await createRoom(page);
+  await page.getByLabel("Your nickname").fill("Phone");
+  await page.getByRole("button", { name: "Enter room" }).click();
+  await page.getByRole("button", { name: "Add files or a snippet" }).click();
+  await page.getByRole("menuitem", { name: "Code snippet" }).click();
+  await page.getByTestId("snippet-language").click();
+  await page.getByRole("option", { name: "Python" }).click();
+  await page.getByRole("textbox", { name: "Code snippet" }).fill("print('hi')");
+  await page.getByRole("button", { name: "Send snippet" }).click();
+  const card = page.getByTestId("snippet-card");
+  await expect(card.getByTestId("text-card-badge")).toHaveText("Python");
+  await expect(card.getByTestId("code-view")).toHaveAttribute("data-highlighted", "true");
+});

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { createRoom, enterNickname, roomIdOf } from "./helpers";
+import { createRoom, enterNickname, fileCard, pickFiles, roomIdOf, waitStored } from "./helpers";
 
 const MB = 1024 * 1024;
 const MAX_FILE = 10 * MB;
@@ -16,22 +16,6 @@ function fileBytes(size: number, marker: string): Buffer {
   const buf = randomBytes(size);
   Buffer.from(marker).copy(buf, 0);
   return buf;
-}
-
-async function pickFiles(page: Page, files: Array<{ name: string; buffer: Buffer; mimeType?: string }>) {
-  await page.getByRole("tab", { name: "File" }).click();
-  await page.getByTestId("file-input").setInputFiles(
-    files.map((f) => ({ name: f.name, mimeType: f.mimeType ?? "application/octet-stream", buffer: f.buffer })),
-  );
-}
-
-const fileCard = (page: Page, name: string) =>
-  page.getByTestId("file-card").filter({ has: page.getByTestId("file-name").getByText(name, { exact: true }) });
-
-async function waitStored(page: Page, name: string) {
-  await expect(fileCard(page, name).getByRole("button", { name: `Download ${name}` })).toBeVisible({
-    timeout: 60_000,
-  });
 }
 
 async function newRoom(page: Page) {
