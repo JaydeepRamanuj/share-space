@@ -47,7 +47,8 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     q: "What happens when the timer ends?",
     a: (
       <>
-        The room&apos;s messages and files are deleted. The room owner can also delete it earlier. For a short
+        The room&apos;s messages and files are deleted. Before that, the room owner can extend the time (a room
+        never has more than 2 hours left) or delete it earlier. For a short
         while afterwards we keep only the room&apos;s ID and its times, so people who open the link see
         &quot;This room has expired&quot; instead of an error. Then that goes too.
       </>

@@ -80,6 +80,7 @@ Requested by the user after phase 9 (2026-12-22), from testing on a phone. Each 
   - old scheduled jobs are harmless: cleanup does nothing on a still-live room (`not_due`, D-032)
 - Clients: the owner gets "Extend time" in the room options menu (desktop and phone), opening a Dialog with the same ToggleGroup presets as create. Other devices pick up the new `expiresAt` on their next feed poll (add `expiresAt` to the feed response) and the countdown updates. The expiring-soon banner offers "Extend" to the owner.
 - Tests: unit tests for the route (auth matrix, bounds, TTLs, rescheduling, no effect on expired or deleted rooms); e2e: the owner extends, and the other device's countdown grows.
+- As built (D-053): the response is `{ expiresAt, serverNow, extended }`; a gain under one minute changes nothing (`extended: false`, "already has the most time"). Cleanup is scheduled before the store changes, so a failed schedule leaves the room as it was (500). `RoomMeta` gains `durationBounds` so the dialog knows the bounds. The QStash dedup id includes the time. There was no expiring-soon banner yet: it is new, shown to everyone under 2 minutes, with "Extend" for the owner. The desktop "You own this room" card also has "Extend time". The create card and the dialog share `DurationPicker`.
 
 ## Phase 14: Who is connecting (direct transfer)
 

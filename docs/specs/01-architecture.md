@@ -101,7 +101,8 @@ All room routes except create require `Authorization: Bearer <accessToken>` (fro
 | `POST /api/rooms` | `{ roomId, durationMinutes, accessHash, ownerHash }` | `201 { roomId, expiresAt }` | 400, 409, 429 |
 | `GET /api/rooms/:id` | | `{ roomId, expiresAt, createdAt, fileCount, totalBytes, limits, serverNow }` (D-013) | 401, 404, 410, 429 |
 | `DELETE /api/rooms/:id` | header `X-Owner-Token` | `204` | 401, 403, 404, 410 |
-| `GET /api/rooms/:id/items?since=n` | | `{ items, next }` | 401, 404, 410 |
+| `PATCH /api/rooms/:id` | header `X-Owner-Token`, `{ addMinutes }` | `{ expiresAt, serverNow, extended }` | 400, 401, 403, 404, 410, 413, 429 |
+| `GET /api/rooms/:id/items?since=n` | | `{ items, next, expiresAt }` | 401, 404, 410 |
 | `POST /api/rooms/:id/items` | `{ id, meta, body }` (ciphertext) | `201 { item }` | 400, 401, 410, 413, 429 |
 | `POST /api/rooms/:id/uploads` | `{ itemId, size }` | `{ uploadUrl, params, reservationId }` | 401, 410, 413, 429 |
 | `POST /api/rooms/:id/uploads/verify` | `{ reservationId, itemId, meta }` | `201 { item }` | 400, 401, 410, 413 |
