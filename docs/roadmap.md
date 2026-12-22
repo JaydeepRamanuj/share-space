@@ -12,7 +12,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 3 | Encryption | done | [0004](./handoffs/0004-2026-12-22-phase-3-encryption.md) |
 | 4 | Files: upload, download, limits | done (Cloudinary CORS spike pending user) | [0005](./handoffs/0005-2026-12-22-phase-4-files.md) |
 | 5 | Previews and snippets | done | [0006](./handoffs/0006-2026-12-22-phase-5-previews.md) |
-| 6 | Automatic cleanup and owner delete | todo | |
+| 6 | Automatic cleanup and owner delete | done (QStash/Cloudinary real-service checks pending user) | [0007](./handoffs/0007-2026-12-22-phase-6-cleanup.md) |
 | 7 | Direct transfer | todo | |
 | 8 | "How it works" page | todo | |
 | 9 | Hardening, accessibility, deploy readiness | todo | |
