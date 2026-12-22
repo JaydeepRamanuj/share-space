@@ -7,8 +7,13 @@ export async function createRoom(page: Page, minutes?: number) {
     await page.getByLabel("Minutes").fill(String(minutes));
   }
   await page.getByRole("button", { name: "Create room" }).click();
-  await page.waitForURL(/\/room\/[A-Za-z0-9_-]{22}#.+/);
-  return page.url();
+  await page.waitForURL(/\/room\/[A-Za-z0-9_-]{22}/);
+  const roomId = roomIdOf(page.url());
+  // The key is dropped from the address bar once read (D-009) and kept in sessionStorage.
+  await expect(page).toHaveURL(new RegExp(`/room/${roomId}$`));
+  const key = await page.evaluate((id) => sessionStorage.getItem(`share-space:key:${id}`), roomId);
+  expect(key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  return `${new URL(page.url()).origin}/room/${roomId}#${key}`;
 }
 
 export async function enterNickname(page: Page, name: string) {

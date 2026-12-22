@@ -6,11 +6,11 @@
 export const KB = 1024;
 export const MB = 1024 * 1024;
 
-/** AES-GCM adds a 12-byte IV and a 16-byte tag (docs/specs/03-encryption.md). */
-export const ENCRYPTION_OVERHEAD_BYTES = 28;
+/** Encrypted values add a version byte, a 12-byte IV and a 16-byte tag (docs/specs/03-encryption.md). */
+export const ENCRYPTION_OVERHEAD_BYTES = 29;
 
 export const LIMITS = {
-  /** Max stored (encrypted) file size. Plaintext may be 28 bytes less. */
+  /** Max stored (encrypted) file size. Plaintext may be 29 bytes less. */
   maxFileBytes: 10 * MB,
   maxFilesPerRoom: 20,
   maxRoomBytes: 50 * MB,
@@ -21,7 +21,6 @@ export const LIMITS = {
   maxMetaBytes: 4 * KB,
   /**
    * Max stored text body: base64 of the 500 KB plaintext plus AES-GCM overhead.
-   * Until phase 3 the body is plaintext, so the client also checks maxTextPlaintextBytes.
    */
   maxTextBodyBytes: Math.ceil((500 * KB + ENCRYPTION_OVERHEAD_BYTES) / 3) * 4,
   nicknameMinChars: 1,

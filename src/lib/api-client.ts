@@ -6,6 +6,7 @@ import {
   listItemsResponseSchema,
   postItemResponseSchema,
   reserveRoomResponseSchema,
+  ROOM_TOKEN_HEADER,
   roomMetaSchema,
   type ErrorCode,
   type RoomMeta,
@@ -55,26 +56,32 @@ export function reserveRoom() {
   return request("/api/rooms/reserve", { method: "POST" }, reserveRoomResponseSchema);
 }
 
-export function createRoom(body: { roomId: string; durationMinutes: number }) {
+export function createRoom(body: { roomId: string; durationMinutes: number; accessHash: string; ownerHash: string }) {
   return request("/api/rooms", { method: "POST", body: JSON.stringify(body) }, createRoomResponseSchema);
 }
 
-export function getRoom(roomId: string): Promise<RoomMeta> {
-  return request(`/api/rooms/${encodeURIComponent(roomId)}`, { method: "GET" }, roomMetaSchema);
+/** Room routes need the access token T (never the room key). */
+export type RoomAuth = { roomId: string; accessToken: string };
+
+const authHeaders = (auth: RoomAuth) => ({ [ROOM_TOKEN_HEADER]: auth.accessToken });
+const roomPath = (auth: RoomAuth) => `/api/rooms/${encodeURIComponent(auth.roomId)}`;
+
+export function getRoom(auth: RoomAuth): Promise<RoomMeta> {
+  return request(roomPath(auth), { method: "GET", headers: authHeaders(auth) }, roomMetaSchema);
 }
 
-export function listItems(roomId: string, since: number): Promise<ListItemsResponse> {
+export function listItems(auth: RoomAuth, since: number): Promise<ListItemsResponse> {
   return request(
-    `/api/rooms/${encodeURIComponent(roomId)}/items?since=${since}`,
-    { method: "GET" },
+    `${roomPath(auth)}/items?since=${since}`,
+    { method: "GET", headers: authHeaders(auth) },
     listItemsResponseSchema,
   );
 }
 
-export async function postItem(roomId: string, body: PostItemBody): Promise<Item> {
+export async function postItem(auth: RoomAuth, body: PostItemBody): Promise<Item> {
   const res = await request(
-    `/api/rooms/${encodeURIComponent(roomId)}/items`,
-    { method: "POST", body: JSON.stringify(body) },
+    `${roomPath(auth)}/items`,
+    { method: "POST", headers: authHeaders(auth), body: JSON.stringify(body) },
     postItemResponseSchema,
   );
   return res.item;

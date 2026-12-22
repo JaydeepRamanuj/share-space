@@ -9,9 +9,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ApiError, createRoom, reserveRoom } from "@/lib/api-client";
-import { randomBase64Url } from "@/lib/encoding";
+import { decodeRoomKey, deriveAccessToken, generateOwnerToken, generateRoomKey, hashToken } from "@/lib/crypto";
 import { DURATION, isAllowedDuration, type DurationBounds } from "@/lib/limits";
-import { joinedKey, NICK_KEY, readStorage, writeStorage } from "@/lib/storage-keys";
+import { joinedKey, NICK_KEY, ownerKey, readStorage, writeStorage } from "@/lib/storage-keys";
 import { JoinRoomForm } from "./join-room-form";
 
 const PRESET_LABELS: Record<number, string> = { 10: "10 min", 30: "30 min", 60: "1 hour" };
@@ -31,10 +31,16 @@ export function CreateRoomCard({ bounds }: { bounds: DurationBounds }) {
     setBusy(true);
     try {
       const { roomId } = await reserveRoom();
-      await createRoom({ roomId, durationMinutes: minutes });
       // The room key lives only in the link fragment, which browsers never send to servers.
-      // It is used for encryption from phase 3.
-      const key = randomBase64Url(32);
+      // The server gets hashes of the access token (derived from the key) and the owner token.
+      const key = generateRoomKey();
+      const ownerToken = generateOwnerToken();
+      const [accessHash, ownerHash] = await Promise.all([
+        deriveAccessToken(decodeRoomKey(key), roomId).then(hashToken),
+        hashToken(ownerToken),
+      ]);
+      await createRoom({ roomId, durationMinutes: minutes, accessHash, ownerHash });
+      writeStorage("local", ownerKey(roomId), ownerToken);
       if (readStorage("local", NICK_KEY)) writeStorage("session", joinedKey(roomId), "1");
       router.push(`/room/${roomId}#${key}`);
     } catch (err) {

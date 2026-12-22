@@ -11,11 +11,11 @@ import {
 import { HttpError } from "./http";
 import { enforceRateLimit } from "./ratelimit";
 import type { AppendResult, RoomStore } from "./room-store";
-import { loadLiveRoom } from "./rooms";
+import { loadAuthorizedRoom } from "./rooms";
 
 /** GET /api/rooms/:id/items?since=n */
 export async function listRoomItems(store: RoomStore, req: Request, roomId: string): Promise<ListItemsResponse> {
-  await loadLiveRoom(store, roomId);
+  await loadAuthorizedRoom(store, req, roomId);
   await enforceRateLimit(store, req, "feed-read", RATE_LIMITS.feedRead, roomId);
   const raw = new URL(req.url).searchParams.get("since") ?? "0";
   const since = sinceSchema.safeParse(raw);
@@ -50,9 +50,9 @@ async function readItemBody(req: Request): Promise<PostItemBody> {
   return parsed.data;
 }
 
-/** POST /api/rooms/:id/items. Order: room live → rate limit → body → append. */
+/** POST /api/rooms/:id/items. Order: room live → token → rate limit → body → append. */
 export async function postRoomItem(store: RoomStore, req: Request, roomId: string): Promise<AppendResult> {
-  const room = await loadLiveRoom(store, roomId);
+  const room = await loadAuthorizedRoom(store, req, roomId);
   await enforceRateLimit(store, req, "item-post", RATE_LIMITS.itemPost, roomId);
   const body = await readItemBody(req);
   return store.appendItem(

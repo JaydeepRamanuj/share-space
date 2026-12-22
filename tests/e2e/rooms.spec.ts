@@ -1,22 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function createRoom(page: Page, minutes?: number) {
-  await page.goto("/");
-  if (minutes !== undefined) {
-    await page.getByRole("radio", { name: "Custom" }).click();
-    await page.getByLabel("Minutes").fill(String(minutes));
-  }
-  await page.getByRole("button", { name: "Create room" }).click();
-  await page.waitForURL(/\/room\/[A-Za-z0-9_-]{22}#.+/);
-  return page.url();
-}
-
-async function enterNickname(page: Page, name: string) {
-  await expect(page.getByRole("heading", { name: "Join the room" })).toBeVisible();
-  await page.getByLabel("Your nickname").fill(name);
-  await page.getByRole("button", { name: "Enter room" }).click();
-  await expect(page.getByRole("heading", { name: "Join the room" })).toBeHidden();
-}
+import { expect, test } from "@playwright/test";
+import { createRoom, enterNickname } from "./helpers";
 
 test("create a room, open it in a second browser, both see the same room and countdown", async ({ browser }) => {
   const owner = await browser.newContext();

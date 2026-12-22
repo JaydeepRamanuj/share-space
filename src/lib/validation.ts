@@ -5,6 +5,11 @@ import { LIMITS } from "./limits";
 export const ROOM_ID_RE = /^[A-Za-z0-9_-]{22}$/;
 /** SHA-256 digest, base64url without padding. */
 export const HASH_RE = /^[A-Za-z0-9_-]{43}$/;
+/** Ciphertext values: base64url without padding. */
+export const B64URL_RE = /^[A-Za-z0-9_-]+$/;
+
+/** Request header that carries base64url(T), the room access token (D-019). */
+export const ROOM_TOKEN_HEADER = "x-room-token";
 
 export const roomIdSchema = z.string().regex(ROOM_ID_RE, "Invalid room id");
 /** Item ids are client-generated: 16 random bytes, base64url (same shape as room ids). */
@@ -19,9 +24,10 @@ export const createRoomBodySchema = z
   .object({
     roomId: roomIdSchema,
     durationMinutes: z.number().int().positive(),
-    // Optional until phase 3 (encryption) makes them required.
-    accessHash: z.string().regex(HASH_RE).optional(),
-    ownerHash: z.string().regex(HASH_RE).optional(),
+    /** base64url(SHA-256(T)), T = access token (docs/specs/03-encryption.md). */
+    accessHash: z.string().regex(HASH_RE),
+    /** base64url(SHA-256(O)), O = owner token. */
+    ownerHash: z.string().regex(HASH_RE),
   })
   .strict();
 export type CreateRoomBody = z.infer<typeof createRoomBodySchema>;
@@ -62,10 +68,10 @@ export type RoomMeta = z.infer<typeof roomMetaSchema>;
 export const postItemBodySchema = z
   .object({
     id: itemIdSchema,
-    /** Phase 2: JSON ItemMeta. From phase 3: ciphertext. */
-    meta: z.string().min(1),
-    /** Phase 2: the text. From phase 3: ciphertext. */
-    body: z.string().min(1),
+    /** Encrypted ItemMeta JSON (base64url). */
+    meta: z.string().min(1).regex(B64URL_RE),
+    /** Encrypted text (base64url). */
+    body: z.string().min(1).regex(B64URL_RE),
   })
   .strict();
 export type PostItemBody = z.infer<typeof postItemBodySchema>;
@@ -109,7 +115,7 @@ export const sinceSchema = z
 
 /**
  * Decoded item meta (docs/specs/02-rooms.md). Read on the client only; the server
- * never parses it, because from phase 3 it is ciphertext.
+ * never parses it, because it only ever sees ciphertext.
  */
 export const itemMetaSchema = z
   .object({
@@ -140,7 +146,7 @@ export const errorResponseSchema = z
   .object({ error: z.object({ code: errorCodeSchema, message: z.string() }).strict() })
   .strict();
 
-/** Nickname rules (checked client-side; the server only sees ciphertext from phase 3). */
+/** Nickname rules (checked client-side; the server only sees ciphertext). */
 export const nicknameSchema = z.string().trim().min(1, "Enter a nickname").max(32, "Use 32 characters or fewer");
 
 /**

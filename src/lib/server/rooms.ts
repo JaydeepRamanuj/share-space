@@ -1,5 +1,5 @@
 import "server-only";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { getDurationBounds, getRoomCreateLimit } from "@/lib/env";
 import {
   isAllowedDuration,
@@ -9,7 +9,7 @@ import {
   ROOM_KEY_GRACE_MS,
 } from "@/lib/limits";
 import type { CreateRoomBody, RoomMeta } from "@/lib/validation";
-import { roomIdSchema } from "@/lib/validation";
+import { ROOM_TOKEN_HEADER, roomIdSchema } from "@/lib/validation";
 import { HttpError } from "./http";
 import { enforceRateLimit } from "./ratelimit";
 import type { RoomRecord, RoomStore } from "./room-store";
@@ -59,9 +59,19 @@ export async function createRoom(
   return { roomId: body.roomId, expiresAt };
 }
 
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/;
+
+/** Constant-time check of a base64url token against a stored base64url SHA-256 hash. */
+export function tokenMatches(token: string | null, storedHash: string | undefined): boolean {
+  if (!token || !storedHash || !TOKEN_RE.test(token)) return false;
+  const digest = createHash("sha256").update(Buffer.from(token, "base64url")).digest();
+  const expected = Buffer.from(storedHash, "base64url");
+  return expected.length === digest.length && timingSafeEqual(digest, expected);
+}
+
 /**
  * Load a room for any room route: exists → not deleted → not expired.
- * (Token checks are added in phase 3, before the rate limit and the action.)
+ * Use loadAuthorizedRoom in route handlers; this one skips the token check.
  */
 export async function loadLiveRoom(store: RoomStore, roomId: string, now = Date.now()): Promise<RoomRecord> {
   if (!roomIdSchema.safeParse(roomId).success) {
@@ -74,9 +84,21 @@ export async function loadLiveRoom(store: RoomStore, roomId: string, now = Date.
   return room;
 }
 
+/**
+ * Every room route (docs/specs/09-security.md): exists → not deleted → not expired →
+ * token valid (401) → then the caller rate limits and acts.
+ */
+export async function loadAuthorizedRoom(store: RoomStore, req: Request, roomId: string): Promise<RoomRecord> {
+  const room = await loadLiveRoom(store, roomId);
+  if (!tokenMatches(req.headers.get(ROOM_TOKEN_HEADER), room.accessHash)) {
+    throw new HttpError("unauthorized", "This link's key doesn't match this room.");
+  }
+  return room;
+}
+
 /** GET /api/rooms/:id */
 export async function getRoomMeta(store: RoomStore, req: Request, roomId: string): Promise<RoomMeta> {
-  const room = await loadLiveRoom(store, roomId);
+  const room = await loadAuthorizedRoom(store, req, roomId);
   await enforceRateLimit(store, req, "room-read", RATE_LIMITS.roomRead, roomId);
   return {
     roomId: room.id,

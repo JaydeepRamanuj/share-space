@@ -2,15 +2,27 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, listItems, postItem } from "@/lib/api-client";
+import { decryptString, encryptString, type RoomCrypto } from "@/lib/crypto";
 import { randomBase64Url } from "@/lib/encoding";
 import { LIMITS } from "@/lib/limits";
 import { mineKey, readStorage, writeStorage } from "@/lib/storage-keys";
-import type { Item, ItemMeta } from "@/lib/validation";
+import { itemMetaSchema, type Item, type ItemMeta } from "@/lib/validation";
+
+/** A stored item after decryption. `meta` / `text` are null when the item couldn't be read. */
+export type FeedItem = {
+  id: string;
+  index: number;
+  /** Server clock, ms. */
+  createdAt: number;
+  meta: ItemMeta | null;
+  text: string | null;
+};
 
 export type PendingItem = {
   id: string;
-  body: string;
-  meta: string;
+  /** Plaintext, kept in memory only for display. */
+  text: string;
+  nickname: string;
   /** Client clock, ms. */
   createdAt: number;
   status: "sending" | "failed";
@@ -20,10 +32,11 @@ export type PendingItem = {
 export type SendResult = { ok: true } | { ok: false; message: string };
 
 type Options = {
-  roomId: string;
+  /** Room key and access token; null until the key is imported. */
+  rc: RoomCrypto | null;
   /** Polling runs only while enabled (room loaded and not expired). */
   enabled: boolean;
-  /** The room is gone (404/410): the caller re-checks the room and shows the status screen. */
+  /** The room is gone (404/410) or the key is wrong (401): the caller re-checks the room. */
   onGone: () => void;
 };
 
@@ -37,9 +50,29 @@ function readMine(roomId: string): Set<string> {
   }
 }
 
+/** Decrypt one item. Anything that fails (wrong key, tampering, bad JSON) gives nulls. */
+async function decryptItem(rc: RoomCrypto, item: Item): Promise<FeedItem> {
+  const base = { id: item.id, index: item.index, createdAt: item.createdAt };
+  try {
+    const [metaJson, text] = await Promise.all([
+      decryptString(rc, item.id, "meta", item.meta),
+      decryptString(rc, item.id, "body", item.body),
+    ]);
+    const meta = itemMetaSchema.safeParse(JSON.parse(metaJson));
+    if (!meta.success) return { ...base, meta: null, text: null };
+    return { ...base, meta: meta.data, text };
+  } catch {
+    return { ...base, meta: null, text: null };
+  }
+}
+
+const isGone = (err: unknown) => err instanceof ApiError && [401, 404, 410].includes(err.status);
+
 function sendErrorMessage(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.status === 410 || err.status === 404) return `${err.message} Messages can no longer be posted.`;
+    if (err.status === 410 || err.status === 404 || err.status === 401) {
+      return `${err.message} Messages can no longer be posted.`;
+    }
     return err.message;
   }
   return "Couldn't send. Try again.";
@@ -50,8 +83,9 @@ function sendErrorMessage(err: unknown): string {
  * fetches at once on focus, backs off to 10 s when offline, and sends with an
  * optimistic item that can be retried (the item id makes retries idempotent).
  */
-export function useRoomFeed({ roomId, enabled, onGone }: Options) {
-  const [items, setItems] = useState<Item[]>([]);
+export function useRoomFeed({ rc, enabled, onGone }: Options) {
+  const roomId = rc?.roomId ?? "";
+  const [items, setItems] = useState<FeedItem[]>([]);
   const [pending, setPending] = useState<PendingItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [offline, setOffline] = useState(false);
@@ -62,17 +96,20 @@ export function useRoomFeed({ roomId, enabled, onGone }: Options) {
   const inFlightRef = useRef(false);
   const activeRef = useRef(false);
   const pollRef = useRef<() => Promise<void>>(async () => {});
+  /** Ciphertext per pending id, so a retry re-sends the same bytes (idempotent on the id). */
+  const sealedRef = useRef(new Map<string, { meta: string; body: string }>());
   const onGoneRef = useRef(onGone);
   useEffect(() => {
     onGoneRef.current = onGone;
   }, [onGone]);
 
   useEffect(() => {
+    if (!roomId) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is browser-only
     setMine(readMine(roomId));
   }, [roomId]);
 
-  const merge = useCallback((incoming: Item[]) => {
+  const merge = useCallback((incoming: FeedItem[]) => {
     if (incoming.length === 0) return;
     setItems((prev) => {
       const byId = new Map(prev.map((i) => [i.id, i]));
@@ -84,21 +121,21 @@ export function useRoomFeed({ roomId, enabled, onGone }: Options) {
   }, []);
 
   const poll = useCallback(async () => {
-    if (!activeRef.current || inFlightRef.current) return;
+    if (!rc || !activeRef.current || inFlightRef.current) return;
     inFlightRef.current = true;
     clearTimeout(timerRef.current);
     let delay: number = LIMITS.feedPollMs;
     try {
       for (let page = 0; page < 50; page++) {
-        const res = await listItems(roomId, nextRef.current);
-        merge(res.items);
+        const res = await listItems(rc, nextRef.current);
+        merge(await Promise.all(res.items.map((item) => decryptItem(rc, item))));
         nextRef.current = Math.max(nextRef.current, res.next);
         if (res.items.length < LIMITS.feedPageSize) break;
       }
       setOffline(false);
       setLoaded(true);
     } catch (err) {
-      if (err instanceof ApiError && (err.status === 404 || err.status === 410)) {
+      if (isGone(err)) {
         activeRef.current = false;
         onGoneRef.current();
         return;
@@ -116,7 +153,7 @@ export function useRoomFeed({ roomId, enabled, onGone }: Options) {
     if (activeRef.current && document.visibilityState === "visible") {
       timerRef.current = setTimeout(() => void pollRef.current(), delay);
     }
-  }, [roomId, merge]);
+  }, [rc, merge]);
 
   useEffect(() => {
     pollRef.current = poll;
@@ -154,33 +191,44 @@ export function useRoomFeed({ roomId, enabled, onGone }: Options) {
   );
 
   const deliver = useCallback(
-    async (p: Pick<PendingItem, "id" | "body" | "meta">): Promise<SendResult> => {
+    async (p: Pick<PendingItem, "id" | "text" | "nickname">): Promise<SendResult> => {
       try {
-        const item = await postItem(roomId, { id: p.id, meta: p.meta, body: p.body });
+        if (!rc) throw new Error("No room key");
+        let sealed = sealedRef.current.get(p.id);
+        if (!sealed) {
+          const meta: ItemMeta = { nickname: p.nickname, type: "text" };
+          const [m, b] = await Promise.all([
+            encryptString(rc, p.id, "meta", JSON.stringify(meta)),
+            encryptString(rc, p.id, "body", p.text),
+          ]);
+          sealed = { meta: m, body: b };
+          sealedRef.current.set(p.id, sealed);
+        }
+        const item = await postItem(rc, { id: p.id, ...sealed });
+        sealedRef.current.delete(p.id);
         rememberMine(item.id);
-        merge([item]);
+        merge([await decryptItem(rc, item)]);
         return { ok: true };
       } catch (err) {
         const message = sendErrorMessage(err);
         setPending((prev) => prev.map((x) => (x.id === p.id ? { ...x, status: "failed", error: message } : x)));
-        if (err instanceof ApiError && (err.status === 404 || err.status === 410)) {
+        if (isGone(err)) {
           activeRef.current = false;
           onGoneRef.current();
         }
         return { ok: false, message };
       }
     },
-    [roomId, merge, rememberMine],
+    [rc, merge, rememberMine],
   );
 
-  /** Send a text message. Phase 2: meta is plain JSON; phase 3 encrypts meta and body. */
+  /** Send a text message. Nickname and text are encrypted before they leave the device. */
   const send = useCallback(
     (text: string, nickname: string) => {
-      const meta: ItemMeta = { nickname, type: "text" };
       const p: PendingItem = {
         id: randomBase64Url(16),
-        body: text,
-        meta: JSON.stringify(meta),
+        text,
+        nickname,
         createdAt: Date.now(),
         status: "sending",
       };
@@ -202,6 +250,7 @@ export function useRoomFeed({ roomId, enabled, onGone }: Options) {
   );
 
   const discard = useCallback((id: string) => {
+    sealedRef.current.delete(id);
     setPending((prev) => prev.filter((x) => x.id !== id));
   }, []);
 

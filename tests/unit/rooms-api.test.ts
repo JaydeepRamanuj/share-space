@@ -5,6 +5,7 @@ import { MemoryRoomStore } from "@/lib/server/room-store/memory";
 import { POST as reservePOST } from "@/app/api/rooms/reserve/route";
 import { POST as createPOST } from "@/app/api/rooms/route";
 import { GET as roomGET } from "@/app/api/rooms/[roomId]/route";
+import { roomSecrets, tokens } from "./room-auth";
 
 let store: MemoryRoomStore;
 
@@ -20,13 +21,21 @@ async function reserve(ip?: string) {
   return { res, body: await res.json() };
 }
 
-async function create(body: unknown) {
-  const res = await createPOST(req("/api/rooms", { method: "POST", body: JSON.stringify(body) }));
+/** Create with real hashes unless the body already has them (or sets them to undefined). */
+async function create(body: Record<string, unknown>) {
+  let full = body;
+  if (!("accessHash" in body) && typeof body.roomId === "string") {
+    const s = await roomSecrets(body.roomId);
+    tokens.set(body.roomId, s.accessToken);
+    full = { ...body, accessHash: s.accessHash, ownerHash: s.ownerHash };
+  }
+  const res = await createPOST(req("/api/rooms", { method: "POST", body: JSON.stringify(full) }));
   return { res, body: await res.json() };
 }
 
-async function getRoom(id: string) {
-  const res = await roomGET(req(`/api/rooms/${id}`), { params: Promise.resolve({ roomId: id }) });
+async function getRoom(id: string, token: string | null = tokens.get(id) ?? null) {
+  const headers: Record<string, string> = token === null ? {} : { "x-room-token": token };
+  const res = await roomGET(req(`/api/rooms/${id}`, { headers }), { params: Promise.resolve({ roomId: id }) });
   return { res, body: await res.json() };
 }
 
@@ -105,6 +114,12 @@ describe("POST /api/rooms", () => {
   it("rejects malformed bodies (400)", async () => {
     const { body: r } = await reserve();
     expect((await create({ roomId: r.roomId, durationMinutes: 10, plaintext: "x" })).res.status).toBe(400);
+    // Both hashes are required and must be base64url SHA-256 digests.
+    const s = await roomSecrets(r.roomId);
+    expect((await create({ roomId: r.roomId, durationMinutes: 10, accessHash: s.accessHash })).res.status).toBe(400);
+    expect(
+      (await create({ roomId: r.roomId, durationMinutes: 10, accessHash: "short", ownerHash: s.ownerHash })).res.status,
+    ).toBe(400);
     const res = await createPOST(req("/api/rooms", { method: "POST", body: "not json" }));
     expect(res.status).toBe(400);
   });
@@ -124,6 +139,19 @@ describe("GET /api/rooms/:id", () => {
     expect(body).toMatchObject({ roomId: room.roomId, expiresAt: room.expiresAt, fileCount: 0, totalBytes: 0 });
     expect(body.limits.maxFilesPerRoom).toBe(20);
     expect(typeof body.serverNow).toBe("number");
+  });
+
+  it("requires the access token (401 when missing or wrong)", async () => {
+    const room = await newRoom();
+    const missing = await getRoom(room.roomId, null);
+    expect(missing.res.status).toBe(401);
+    expect(missing.body.error.code).toBe("unauthorized");
+    const other = await roomSecrets(room.roomId);
+    expect((await getRoom(room.roomId, other.accessToken)).res.status).toBe(401);
+    expect((await getRoom(room.roomId, "not-a-token")).res.status).toBe(401);
+    // The stored hash itself is not a token.
+    const stored = store.dump();
+    expect(JSON.stringify(stored)).not.toContain(tokens.get(room.roomId)!);
   });
 
   it("returns 404 for unknown or malformed ids", async () => {

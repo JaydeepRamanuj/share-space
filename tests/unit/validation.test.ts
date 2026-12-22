@@ -3,13 +3,22 @@ import { createRoomBodySchema, nicknameSchema, parseRoomLink } from "@/lib/valid
 import { formatMinutesLeft, formatRelativeTime, formatRemaining, initials, shortRoomId } from "@/lib/format";
 
 const ID = "AbCdEfGhIjKlMnOpQrSt_-";
+const H = "a".repeat(43);
 
 describe("createRoomBodySchema", () => {
-  it("accepts a minimal body", () => {
-    expect(createRoomBodySchema.safeParse({ roomId: ID, durationMinutes: 10 }).success).toBe(true);
+  it("accepts a body with both hashes", () => {
+    expect(createRoomBodySchema.safeParse({ roomId: ID, durationMinutes: 10, accessHash: H, ownerHash: H }).success).toBe(
+      true,
+    );
+  });
+  it("requires both hashes", () => {
+    expect(createRoomBodySchema.safeParse({ roomId: ID, durationMinutes: 10 }).success).toBe(false);
+    expect(createRoomBodySchema.safeParse({ roomId: ID, durationMinutes: 10, accessHash: H }).success).toBe(false);
   });
   it("rejects unknown fields (strict)", () => {
-    expect(createRoomBodySchema.safeParse({ roomId: ID, durationMinutes: 10, extra: 1 }).success).toBe(false);
+    expect(
+      createRoomBodySchema.safeParse({ roomId: ID, durationMinutes: 10, accessHash: H, ownerHash: H, extra: 1 }).success,
+    ).toBe(false);
   });
   it("rejects bad ids and durations", () => {
     expect(createRoomBodySchema.safeParse({ roomId: "short", durationMinutes: 10 }).success).toBe(false);

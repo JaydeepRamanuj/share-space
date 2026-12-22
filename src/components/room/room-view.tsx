@@ -5,8 +5,10 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { useCountdown } from "@/hooks/use-countdown";
 import { useRoomFeed } from "@/hooks/use-room-feed";
 import { ApiError, getRoom } from "@/lib/api-client";
+import { importRoomKey, type RoomCrypto } from "@/lib/crypto";
+import { roomLink, takeRoomKey } from "@/lib/room-key";
 import { joinedKey, NICK_KEY, readStorage, writeStorage } from "@/lib/storage-keys";
-import { itemMetaSchema, type RoomMeta } from "@/lib/validation";
+import type { RoomMeta } from "@/lib/validation";
 import { DesktopComposer, PhoneComposer } from "./composer";
 import { Feed } from "./feed";
 import type { FeedEntry } from "./feed-item";
@@ -21,18 +23,9 @@ type State =
   | { kind: "ready"; meta: RoomMeta; clockOffsetMs: number }
   | { kind: "status"; status: RoomStatus };
 
-/** Phase 2: meta is plain JSON. Phase 3 decrypts it first. */
-function readNickname(meta: string): string | null {
-  try {
-    const parsed = itemMetaSchema.safeParse(JSON.parse(meta));
-    return parsed.success ? parsed.data.nickname : null;
-  } catch {
-    return null;
-  }
-}
-
 function statusFromError(err: unknown): RoomStatus {
   if (err instanceof ApiError) {
+    if (err.status === 401) return "wrong_key";
     if (err.status === 404) return "not_found";
     if (err.status === 410) return /deleted/i.test(err.message) ? "deleted" : "expired";
   }
@@ -42,16 +35,17 @@ function statusFromError(err: unknown): RoomStatus {
 export function RoomView({ roomId }: { roomId: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [link, setLink] = useState("");
+  const [rc, setRc] = useState<RoomCrypto | null>(null);
   const [joined, setJoined] = useState<boolean | null>(null);
   const [nickname, setNickname] = useState("");
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
   const load = useCallback(
-    async (opts: { background?: boolean } = {}) => {
+    async (auth: RoomCrypto, opts: { background?: boolean } = {}) => {
       if (!opts.background) setState({ kind: "loading" });
       try {
         const t0 = Date.now();
-        const meta = await getRoom(roomId);
+        const meta = await getRoom(auth);
         const t1 = Date.now();
         // Server clock minus client clock, assuming symmetric latency.
         const clockOffsetMs = meta.serverNow - (t0 + t1) / 2;
@@ -63,26 +57,51 @@ export function RoomView({ roomId }: { roomId: string }) {
         setState({ kind: "status", status });
       }
     },
-    [roomId],
+    [],
   );
 
-  // Read browser-only state once mounted. The link (with #key) is built locally and never sent.
+  // Read browser-only state once mounted: take the key from the fragment (and drop it from
+  // the address bar), import it, then load the room. The link is rebuilt locally, never sent.
   useEffect(() => {
+    let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from browser-only APIs after mount
-    setLink(`${window.location.origin}/room/${roomId}${window.location.hash}`);
     setNickname(readStorage("local", NICK_KEY) ?? "");
     setJoined(readStorage("session", joinedKey(roomId)) === "1");
-    void load();
+    const key = takeRoomKey(roomId);
+    if (!key) {
+      setState({ kind: "status", status: "missing_key" });
+      return;
+    }
+    importRoomKey(roomId, key).then(
+      (imported) => {
+        if (cancelled) return;
+        setLink(roomLink(roomId, key));
+        setRc(imported);
+        void load(imported);
+      },
+      () => {
+        // Malformed key: no token can be derived. Ask without one so an unknown room still
+        // shows "not found" (404 comes before the token check); an existing room gives 401.
+        getRoom({ roomId, accessToken: "" }).then(
+          () => !cancelled && setState({ kind: "status", status: "wrong_key" }),
+          (err: unknown) => !cancelled && setState({ kind: "status", status: statusFromError(err) }),
+        );
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
   }, [roomId, load]);
 
   // Re-check when the tab becomes visible again (expired or deleted while away).
   useEffect(() => {
+    if (!rc) return;
     const onVisible = () => {
-      if (document.visibilityState === "visible") void load({ background: true });
+      if (document.visibilityState === "visible") void load(rc, { background: true });
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [load]);
+  }, [rc, load]);
 
   const remainingMs = useCountdown(
     state.kind === "ready" ? state.meta.expiresAt : null,
@@ -91,37 +110,36 @@ export function RoomView({ roomId }: { roomId: string }) {
   const expired = state.kind === "ready" && remainingMs === 0;
   const clockOffsetMs = state.kind === "ready" ? state.clockOffsetMs : 0;
 
-  const onGone = useCallback(() => void load({ background: true }), [load]);
-  const feed = useRoomFeed({ roomId, enabled: state.kind === "ready" && !expired, onGone });
+  const onGone = useCallback(() => {
+    if (rc) void load(rc, { background: true });
+  }, [rc, load]);
+  const feed = useRoomFeed({ rc, enabled: state.kind === "ready" && !expired, onGone });
 
   const entries = useMemo<FeedEntry[]>(() => {
-    const sent: FeedEntry[] = feed.items.map((item) => {
-      const name = readNickname(item.meta);
-      return {
-        id: item.id,
-        nickname: name ?? "Someone",
-        mine: feed.mine.has(item.id),
-        // Server time → this device's clock.
-        createdAt: item.createdAt - clockOffsetMs,
-        text: name === null ? null : item.body,
-        status: "sent",
-      };
-    });
+    const sent: FeedEntry[] = feed.items.map((item) => ({
+      id: item.id,
+      nickname: item.meta?.nickname ?? "Someone",
+      mine: feed.mine.has(item.id),
+      // Server time → this device's clock.
+      createdAt: item.createdAt - clockOffsetMs,
+      text: item.meta ? item.text : null,
+      status: "sent",
+    }));
     const pending: FeedEntry[] = feed.pending.map((p) => ({
       id: p.id,
-      nickname: readNickname(p.meta) ?? nickname,
+      nickname: p.nickname,
       mine: true,
       createdAt: p.createdAt,
-      text: p.body,
+      text: p.text,
       status: p.status,
       error: p.error,
     }));
     return [...sent, ...pending];
-  }, [feed.items, feed.pending, feed.mine, clockOffsetMs, nickname]);
+  }, [feed.items, feed.pending, feed.mine, clockOffsetMs]);
 
   if (state.kind === "loading" || joined === null) return <RoomLoading />;
   if (state.kind === "status") {
-    return <RoomStatusScreen status={state.status} onRetry={state.status === "error" ? () => load() : undefined} />;
+    return <RoomStatusScreen status={state.status} onRetry={state.status === "error" && rc ? () => load(rc) : undefined} />;
   }
   if (expired || remainingMs === null) return <RoomStatusScreen status="expired" />;
 

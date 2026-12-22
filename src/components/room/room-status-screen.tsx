@@ -1,9 +1,9 @@
-import { CircleAlert, Clock, Loader2, SearchX, Trash2 } from "lucide-react";
+import { CircleAlert, Clock, KeyRound, Loader2, SearchX, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "@/components/common/logo";
 import { Button } from "@/components/ui/button";
 
-export type RoomStatus = "expired" | "deleted" | "not_found" | "error";
+export type RoomStatus = "expired" | "deleted" | "not_found" | "missing_key" | "wrong_key" | "error";
 
 const CONTENT: Record<RoomStatus, { icon: typeof Clock; title: string; text: string }> = {
   expired: {
@@ -20,6 +20,16 @@ const CONTENT: Record<RoomStatus, { icon: typeof Clock; title: string; text: str
     icon: SearchX,
     title: "Room not found",
     text: "This room doesn't exist or was already cleaned up. Check that you have the full link.",
+  },
+  missing_key: {
+    icon: KeyRound,
+    title: "This link is missing its key",
+    text: "The part after # in the link is the key that unlocks the room. Ask for the full link.",
+  },
+  wrong_key: {
+    icon: KeyRound,
+    title: "This key doesn't open the room",
+    text: "The link's key doesn't match this room, so nothing here can be read. Ask for the full link again.",
   },
   error: {
     icon: CircleAlert,

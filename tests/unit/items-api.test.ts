@@ -7,39 +7,56 @@ import { MemoryRoomStore } from "@/lib/server/room-store/memory";
 import { POST as reservePOST } from "@/app/api/rooms/reserve/route";
 import { POST as createPOST } from "@/app/api/rooms/route";
 import { GET as itemsGET, POST as itemsPOST } from "@/app/api/rooms/[roomId]/items/route";
+import { roomSecrets, tokens } from "./room-auth";
 
 let store: MemoryRoomStore;
 const IP = "203.0.113.9";
 
-function req(path: string, init: RequestInit & { ip?: string } = {}) {
+function req(path: string, init: RequestInit & { ip?: string; token?: string | null } = {}) {
   const headers = new Headers(init.headers);
   headers.set("x-forwarded-for", init.ip ?? IP);
+  const roomId = /^\/api\/rooms\/([^/]+)\//.exec(path)?.[1];
+  const token = init.token === undefined ? (roomId && tokens.get(roomId)) : init.token;
+  if (token) headers.set("x-room-token", token);
   if (init.body) headers.set("content-type", "application/json");
   return new Request(`http://localhost${path}`, { ...init, headers });
 }
 
 const newId = () => randomBytes(16).toString("base64url");
-const meta = (nickname = "Mia") => JSON.stringify({ nickname, type: "text" });
+/** Stand-in ciphertext: the server only checks shape and size. */
+const meta = (tag = "Mia") => `bWV0YS1${tag}`;
 
 async function newRoom(durationMinutes = 10) {
   const r = await (await reservePOST(req("/api/rooms/reserve", { method: "POST" }))).json();
+  const s = await roomSecrets(r.roomId);
+  tokens.set(r.roomId, s.accessToken);
   const res = await createPOST(
-    req("/api/rooms", { method: "POST", body: JSON.stringify({ roomId: r.roomId, durationMinutes }) }),
+    req("/api/rooms", {
+      method: "POST",
+      body: JSON.stringify({ roomId: r.roomId, durationMinutes, accessHash: s.accessHash, ownerHash: s.ownerHash }),
+    }),
   );
   return (await res.json()) as { roomId: string; expiresAt: number };
 }
 
-async function post(roomId: string, body: unknown, ip?: string) {
+async function post(roomId: string, body: unknown, ip?: string, token?: string | null) {
   const res = await itemsPOST(
-    req(`/api/rooms/${roomId}/items`, { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), ip }),
+    req(`/api/rooms/${roomId}/items`, {
+      method: "POST",
+      body: typeof body === "string" ? body : JSON.stringify(body),
+      ip,
+      token,
+    }),
     { params: Promise.resolve({ roomId }) },
   );
   return { res, body: await res.json() };
 }
 
-async function list(roomId: string, since?: string | number, ip?: string) {
+async function list(roomId: string, since?: string | number, ip?: string, token?: string | null) {
   const q = since === undefined ? "" : `?since=${since}`;
-  const res = await itemsGET(req(`/api/rooms/${roomId}/items${q}`, { ip }), { params: Promise.resolve({ roomId }) });
+  const res = await itemsGET(req(`/api/rooms/${roomId}/items${q}`, { ip, token }), {
+    params: Promise.resolve({ roomId }),
+  });
   return { res, body: await res.json() };
 }
 
@@ -87,6 +104,9 @@ describe("POST /api/rooms/:id/items", () => {
       { id: newId(), meta: meta(), body: "" },
       { id: newId(), meta: "", body: "x" },
       { id: newId(), meta: meta() },
+      // Values must be base64url ciphertext, not plaintext or JSON.
+      { id: newId(), meta: JSON.stringify({ nickname: "Mia", type: "text" }), body: "x" },
+      { id: newId(), meta: meta(), body: "hello world" },
     ]) {
       const { res, body } = await post(room.roomId, bad);
       expect(res.status).toBe(400);
@@ -103,9 +123,6 @@ describe("POST /api/rooms/:id/items", () => {
     expect(big.body.error.message).toMatch(/too long/);
     const bigMeta = await post(room.roomId, { id: newId(), meta: "m".repeat(LIMITS.maxMetaBytes + 1), body: "x" });
     expect(bigMeta.res.status).toBe(413);
-    // Multi-byte characters count as bytes, not characters.
-    const emoji = "😀".repeat(Math.floor(LIMITS.maxTextBodyBytes / 4) + 1);
-    expect((await post(room.roomId, { id: newId(), meta: meta(), body: emoji })).res.status).toBe(413);
     // Exactly at the limit is fine.
     const atLimit = await post(room.roomId, { id: newId(), meta: meta(), body: "a".repeat(LIMITS.maxTextBodyBytes) });
     expect(atLimit.res.status).toBe(201);
@@ -119,7 +136,7 @@ describe("POST /api/rooms/:id/items", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const room = await newRoom();
     vi.setSystemTime(room.expiresAt);
-    const { res, body } = await post(room.roomId, { id: newId(), meta: meta(), body: "late" });
+    const { res, body } = await post(room.roomId, { id: newId(), meta: meta(), body: "bGF0ZQ" });
     expect(res.status).toBe(410);
     expect(body.error.code).toBe("gone");
     expect(body.error.message).toBe("This room has expired.");
@@ -130,7 +147,7 @@ describe("POST /api/rooms/:id/items", () => {
     for (let i = 0; i < 30; i++) {
       expect((await post(room.roomId, { id: newId(), meta: meta(), body: `m${i}` })).res.status).toBe(201);
     }
-    const blocked = await post(room.roomId, { id: newId(), meta: meta(), body: "too many" });
+    const blocked = await post(room.roomId, { id: newId(), meta: meta(), body: "dG9vLW1hbnk" });
     expect(blocked.res.status).toBe(429);
     expect(blocked.body.error.code).toBe("rate_limited");
     expect(Number(blocked.res.headers.get("retry-after"))).toBeGreaterThan(0);
@@ -144,6 +161,60 @@ describe("POST /api/rooms/:id/items", () => {
     const room = await newRoom();
     await post(room.roomId, { id: newId(), meta: meta(), body: "x" });
     expect(JSON.stringify(store.dump())).not.toContain(IP);
+  });
+});
+
+describe("access token", () => {
+  it("refuses posts and reads without the token or with another key's token (401)", async () => {
+    const room = await newRoom();
+    const other = (await roomSecrets(room.roomId)).accessToken;
+    for (const token of [null, other, "x".repeat(43)]) {
+      const p = await post(room.roomId, { id: newId(), meta: meta(), body: "eA" }, undefined, token);
+      expect(p.res.status).toBe(401);
+      expect(p.body.error.code).toBe("unauthorized");
+      expect((await list(room.roomId, 0, undefined, token)).res.status).toBe(401);
+    }
+    expect((await list(room.roomId)).body.items).toHaveLength(0);
+  });
+
+  it("checks the token before the rate limit (spec 09 order)", async () => {
+    const room = await newRoom();
+    for (let i = 0; i < 130; i++) await list(room.roomId, 0, undefined, null);
+    // Unauthorized requests don't use up the IP's budget.
+    expect((await list(room.roomId)).res.status).toBe(200);
+  });
+});
+
+describe("stored data", () => {
+  it("holds only ciphertext and hashes: no plaintext, key or tokens", async () => {
+    const { encryptString, importRoomKey } = await import("@/lib/crypto");
+    const { body: r } = await (async () => {
+      const res = await reservePOST(req("/api/rooms/reserve", { method: "POST" }));
+      return { body: (await res.json()) as { roomId: string } };
+    })();
+    const s = await roomSecrets(r.roomId);
+    tokens.set(r.roomId, s.accessToken);
+    await createPOST(
+      req("/api/rooms", {
+        method: "POST",
+        body: JSON.stringify({ roomId: r.roomId, durationMinutes: 10, accessHash: s.accessHash, ownerHash: s.ownerHash }),
+      }),
+    );
+    const rc = await importRoomKey(r.roomId, s.key);
+    const id = newId();
+    const nickname = "Priyanka";
+    const text = "the wifi password is hunter2";
+    const res = await post(r.roomId, {
+      id,
+      meta: await encryptString(rc, id, "meta", JSON.stringify({ nickname, type: "text" })),
+      body: await encryptString(rc, id, "body", text),
+    });
+    expect(res.res.status).toBe(201);
+    const dump = JSON.stringify(store.dump());
+    for (const secret of [nickname, text, "hunter2", s.key, s.accessToken, s.ownerToken]) {
+      expect(dump).not.toContain(secret);
+    }
+    expect(dump).toContain(s.accessHash);
   });
 });
 

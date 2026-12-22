@@ -22,3 +22,6 @@ export function writeStorage(storage: "local" | "session", key: string, value: s
     // ignore: the app still works, the value just isn't remembered
   }
 }
+
+/** sessionStorage: the room key from the link fragment, once it is removed from the address bar (D-009). */
+export const roomKeyKey = (roomId: string) => `share-space:key:${roomId}`;
