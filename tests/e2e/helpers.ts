@@ -52,3 +52,22 @@ export async function waitStored(page: Page, name: string) {
     timeout: 60_000,
   });
 }
+
+/** Read one room entry from the on-device IndexedDB store (Phase 12). */
+export function storedRoom(page: Page, roomId: string) {
+  return page.evaluate(
+    (id) =>
+      new Promise<Record<string, unknown> | null>((resolve, reject) => {
+        const open = indexedDB.open("share-space");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains("rooms")) return resolve(null);
+          const req = db.transaction("rooms").objectStore("rooms").get(id);
+          req.onsuccess = () => resolve((req.result as Record<string, unknown>) ?? null);
+          req.onerror = () => reject(req.error);
+        };
+      }),
+    roomId,
+  );
+}

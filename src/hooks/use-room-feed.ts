@@ -6,6 +6,7 @@ import { decryptString, encryptString, type RoomCrypto } from "@/lib/crypto";
 import { randomBase64Url } from "@/lib/encoding";
 import { LIMITS } from "@/lib/limits";
 import { mineKey, readStorage, writeStorage } from "@/lib/storage-keys";
+import type { Avatar } from "@/lib/avatar";
 import { itemMetaSchema, type Item, type ItemMeta } from "@/lib/validation";
 
 /** A stored item after decryption. `meta` / `text` are null when the item couldn't be read. */
@@ -27,6 +28,8 @@ export type PendingItem = {
   /** Plaintext, kept in memory only for display. */
   text: string;
   nickname: string;
+  /** Chosen avatar (D-048), sent in the encrypted meta. */
+  avatar?: Avatar;
   /** Snippet language id; unset for plain messages. */
   snippet?: string;
   /** Client clock, ms. */
@@ -208,7 +211,7 @@ export function useRoomFeed({ rc, enabled, onGone }: Options) {
   );
 
   const deliver = useCallback(
-    async (p: Pick<PendingItem, "id" | "text" | "nickname" | "snippet">): Promise<SendResult> => {
+    async (p: Pick<PendingItem, "id" | "text" | "nickname" | "avatar" | "snippet">): Promise<SendResult> => {
       try {
         if (!rc) throw new Error("No room key");
         let sealed = sealedRef.current.get(p.id);
@@ -217,6 +220,7 @@ export function useRoomFeed({ rc, enabled, onGone }: Options) {
             p.snippet === undefined
               ? { nickname: p.nickname, type: "text" }
               : { nickname: p.nickname, type: "snippet", language: p.snippet };
+          if (p.avatar) meta.avatar = p.avatar;
           const [m, b] = await Promise.all([
             encryptString(rc, p.id, "meta", JSON.stringify(meta)),
             encryptString(rc, p.id, "body", p.text),
@@ -247,11 +251,12 @@ export function useRoomFeed({ rc, enabled, onGone }: Options) {
    * Nickname, text and language are encrypted before they leave the device.
    */
   const send = useCallback(
-    (text: string, nickname: string, snippet?: string) => {
+    (text: string, nickname: string, snippet?: string, avatar?: Avatar) => {
       const p: PendingItem = {
         id: randomBase64Url(16),
         text,
         nickname,
+        avatar,
         snippet,
         createdAt: Date.now(),
         status: "sending",

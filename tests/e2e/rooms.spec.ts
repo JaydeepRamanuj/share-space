@@ -18,8 +18,8 @@ test("create a room, open it in a second browser, both see the same room and cou
 
   const roomId = new URL(link).pathname.split("/").pop()!;
   const short = `${roomId.slice(0, 4)}…${roomId.slice(-2)}`;
-  await expect(ownerPage.getByText(short)).toBeVisible();
-  await expect(guestPage.getByText(short)).toBeVisible();
+  await expect(ownerPage.getByText(short, { exact: true })).toBeVisible();
+  await expect(guestPage.getByText(short, { exact: true })).toBeVisible();
 
   // Both countdowns agree to within a couple of seconds.
   const toSeconds = (s: string) => {

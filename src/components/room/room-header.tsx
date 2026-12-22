@@ -3,6 +3,7 @@
 import { Ellipsis, Lock, Share, Trash2 } from "lucide-react";
 import { useRef, useState } from "react";
 import { Logo, LogoMark } from "@/components/common/logo";
+import { ProfileButton } from "@/components/common/profile-panel";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -80,6 +81,7 @@ export function RoomHeader({
               </DropdownMenuContent>
             </DropdownMenu>
           )}
+          <ProfileButton className="hidden sm:inline-flex" />
         </div>
       </div>
 

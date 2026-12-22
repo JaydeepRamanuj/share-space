@@ -3,6 +3,7 @@ import Link from "next/link";
 import { SiteHeader } from "@/components/common/site-header";
 import { CreateRoomCard } from "@/components/home/create-room-card";
 import { DirectTransferCard } from "@/components/home/direct-transfer-card";
+import { YourRoomsCard } from "@/components/home/your-rooms-card";
 import { getDurationBounds } from "@/lib/env";
 
 const TRUST = [
@@ -33,6 +34,10 @@ export default function HomePage() {
         <div className="mt-12 grid gap-6 sm:mt-16 lg:grid-cols-2">
           <CreateRoomCard bounds={bounds} />
           <DirectTransferCard />
+        </div>
+
+        <div className="mt-6">
+          <YourRoomsCard />
         </div>
 
         <ul className="mt-12 grid gap-6 sm:grid-cols-3">

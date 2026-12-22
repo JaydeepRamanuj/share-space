@@ -17,6 +17,19 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
       <>
         We can&apos;t give it back: we never had the key. Ask someone who is still in the room to send it again
         with Copy link or the QR code. If no one has it, the room can&apos;t be opened and is deleted when its timer ends.
+        If this device remembers your rooms, open it again from &quot;Your rooms&quot; on the home page.
+      </>
+    ),
+  },
+  {
+    q: "What's stored on my device?",
+    a: (
+      <>
+        Only in this browser: your display name and avatar, and, while &quot;Remember rooms on this device&quot; is
+        on, the rooms you created or joined with their keys, so you can open them again from the home page. None of it
+        is sent to our server. When a room expires its key is deleted and only its name and dates stay under
+        &quot;Past rooms&quot;. Forget removes one room, the switch removes them all, and &quot;Clear everything on
+        this device&quot; or clearing your browser&apos;s site data removes the rest.
       </>
     ),
   },

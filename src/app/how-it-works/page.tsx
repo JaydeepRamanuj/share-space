@@ -208,7 +208,7 @@ export default function HowItWorksPage() {
               <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-muted-foreground">
                 <li>Your messages, code and file contents</li>
                 <li>File names and types</li>
-                <li>Nicknames</li>
+                <li>Nicknames and avatars</li>
                 <li>The key</li>
               </ul>
             </div>

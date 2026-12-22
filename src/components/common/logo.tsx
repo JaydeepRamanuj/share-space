@@ -18,14 +18,17 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Logo({ className }: { className?: string }) {
+export function Logo({ className, wordmarkClassName }: { className?: string; wordmarkClassName?: string }) {
   return (
     <Link
       href="/"
+      aria-label="share-space home"
       className={cn("inline-flex shrink-0 items-center gap-2.5 rounded-lg font-semibold tracking-tight whitespace-nowrap", className)}
     >
       <LogoMark />
-      <span className="text-lg">share-space</span>
+      <span aria-hidden className={cn("text-lg", wordmarkClassName)}>
+        share-space
+      </span>
     </Link>
   );
 }

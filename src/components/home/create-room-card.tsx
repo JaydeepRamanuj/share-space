@@ -12,7 +12,8 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ApiError, createRoom, reserveRoom } from "@/lib/api-client";
 import { decodeRoomKey, deriveAccessToken, generateOwnerToken, generateRoomKey, hashToken } from "@/lib/crypto";
 import { DURATION, isAllowedDuration, type DurationBounds } from "@/lib/limits";
-import { joinedKey, NICK_KEY, ownerKey, readStorage, writeStorage } from "@/lib/storage-keys";
+import { getProfile, rememberRoom } from "@/lib/device-store";
+import { joinedKey, NICK_KEY, readStorage, sessionOwnerKey, writeStorage } from "@/lib/storage-keys";
 import { JoinRoomForm } from "./join-room-form";
 
 const PRESET_LABELS: Record<number, string> = { 10: "10 min", 30: "30 min", 60: "1 hour" };
@@ -49,9 +50,21 @@ export function CreateRoomCard({ bounds }: { bounds: DurationBounds }) {
         deriveAccessToken(decodeRoomKey(key), roomId).then(hashToken),
         hashToken(ownerToken),
       ]);
+      const t0 = Date.now();
       await createRoom({ roomId, durationMinutes: minutes, accessHash, ownerHash });
-      writeStorage("local", ownerKey(roomId), ownerToken);
-      if (readStorage("local", NICK_KEY)) writeStorage("session", joinedKey(roomId), "1");
+      // Stored only on this device. With "Remember rooms" off, the owner token lives in
+      // this tab only, so the owner can still delete the room from here.
+      const remembered = await rememberRoom({
+        roomId,
+        key,
+        role: "owner",
+        ownerToken,
+        // Client clock; the room view corrects it with the server's clock on open.
+        expiresAt: t0 + minutes * 60_000,
+      }).catch(() => false);
+      if (!remembered) writeStorage("session", sessionOwnerKey(roomId), ownerToken);
+      const profile = await getProfile().catch(() => null);
+      if (profile?.displayName || readStorage("local", NICK_KEY)) writeStorage("session", joinedKey(roomId), "1");
       startNavigation(() => router.push(`/room/${roomId}#${key}`));
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not create the room. Try again.");

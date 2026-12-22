@@ -7,41 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { UploadStage } from "@/hooks/use-file-uploads";
 import { saveBytes } from "@/lib/file-download";
-import { fileBadge, formatBytes, formatRelativeTime, initials } from "@/lib/format";
+import { UserAvatar } from "@/components/common/user-avatar";
+import type { Avatar } from "@/lib/avatar";
+import { fileBadge, formatBytes, formatRelativeTime } from "@/lib/format";
 import { detectPreview, snippetHighlightLang, snippetLanguage, type PreviewKind } from "@/lib/preview";
 import { cn } from "@/lib/utils";
 import { ImagePreview, TextFilePreview } from "./preview/file-preview";
 import { TextCard } from "./preview/text-card";
-
-/** Avatar colours for other people, picked from the nickname so everyone sees the same one. */
-const AVATAR_COLORS = [
-  "bg-amber-100 text-amber-800",
-  "bg-pink-100 text-pink-800",
-  "bg-sky-100 text-sky-800",
-  "bg-violet-100 text-violet-800",
-  "bg-lime-100 text-lime-800",
-  "bg-orange-100 text-orange-800",
-];
-
-function avatarColor(name: string): string {
-  let h = 0;
-  for (const ch of name) h = (h * 31 + (ch.codePointAt(0) ?? 0)) >>> 0;
-  return AVATAR_COLORS[h % AVATAR_COLORS.length];
-}
-
-export function Avatar({ name, mine }: { name: string; mine: boolean }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-full text-sm font-semibold sm:size-11",
-        mine ? "bg-brand-bg text-brand" : avatarColor(name),
-      )}
-    >
-      {initials(mine ? "You" : name)}
-    </span>
-  );
-}
 
 function CopyTextButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -80,6 +52,8 @@ export type FeedEntry = {
   id: string;
   nickname: string;
   mine: boolean;
+  /** From the encrypted item meta (D-048). */
+  avatar?: Avatar;
   /** Client-clock ms. */
   createdAt: number;
   status: "sent" | "sending" | "failed";
@@ -284,7 +258,12 @@ export function FeedItem({
       data-status={entry.status}
       aria-label={`${name}${time ? `, ${time}` : ""}`}
     >
-      <Avatar name={entry.nickname} mine={entry.mine} />
+      <UserAvatar
+        name={entry.nickname}
+        avatar={entry.avatar}
+        mine={entry.mine}
+        className="size-10 text-sm sm:size-11"
+      />
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p className="flex items-baseline gap-2 text-sm">
           <span className="truncate font-semibold text-foreground sm:text-base">{name}</span>

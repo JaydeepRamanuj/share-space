@@ -10,6 +10,7 @@ import {
   pickFiles,
   roomIdOf,
   sendMessage,
+  storedRoom,
   waitStored,
 } from "./helpers";
 
@@ -92,7 +93,9 @@ test("the owner deletes the room for everyone", async ({ browser }) => {
   await ownerPage.getByTestId("owner-panel").getByRole("button", { name: "Delete room" }).click();
   await dialog.getByRole("button", { name: "Delete room" }).click();
   await expect(ownerPage.getByTestId("room-status-deleted")).toBeVisible();
-  expect(await ownerPage.evaluate((id) => localStorage.getItem(`share-space:owner:${id}`), roomId)).toBeNull();
+  // The owner token is dropped from this device, and the room moves to "Past rooms".
+  await expect.poll(async () => (await storedRoom(ownerPage, roomId))?.ownerToken).toBeUndefined();
+  expect((await storedRoom(ownerPage, roomId))?.key).toBeNull();
   expect(await exists(blobDir(roomId))).toBe(false);
 
   // The member's next poll finds the room deleted.

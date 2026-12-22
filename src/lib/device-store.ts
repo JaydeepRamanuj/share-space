@@ -140,8 +140,20 @@ export async function saveProfile(profile: Profile): Promise<void> {
 
 /** Keep the avatar, change the name (the nickname step). */
 export async function saveDisplayName(displayName: string): Promise<void> {
-  const current = await getProfile();
-  await saveProfile({ displayName, avatar: current?.avatar ?? null });
+  const b = await backend();
+  if (b.kind === "memory") {
+    b.mem.profile = profileSchema.parse({ displayName, avatar: b.mem.profile?.avatar ?? null });
+  } else {
+    // One transaction, so a navigation right after can't drop the write half-way.
+    const tx = b.db.transaction("profile", "readwrite");
+    const current = profileSchema.safeParse(await tx.store.get(PROFILE_KEY));
+    await tx.store.put(
+      profileSchema.parse({ displayName, avatar: current.success ? current.data.avatar : null }),
+      PROFILE_KEY,
+    );
+    await tx.done;
+  }
+  notify();
 }
 
 // ---------- settings ----------
@@ -261,6 +273,16 @@ export async function dropOwnerToken(roomId: string): Promise<void> {
     notify();
   }
   removeStorage("local", OWNER_KEY_PREFIX + roomId);
+}
+
+/** The room expired, was deleted or is gone: move it to "Past rooms" now (key dropped). */
+export async function markRoomEnded(roomId: string, now = Date.now()): Promise<void> {
+  const prev = await getRoomEntry(roomId);
+  if (!prev) return;
+  const { ownerToken: _drop, ...rest } = prev;
+  void _drop;
+  await putRoom({ ...rest, key: null, expiresAt: Math.min(prev.expiresAt, now) });
+  notify();
 }
 
 /** "Clear" under Past rooms. */

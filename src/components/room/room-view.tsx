@@ -11,7 +11,18 @@ import { ApiError, getRoom } from "@/lib/api-client";
 import { importRoomKey, type RoomCrypto } from "@/lib/crypto";
 import { downloadFile, loadFilePlaintext } from "@/lib/file-download";
 import { roomLink, takeRoomKey } from "@/lib/room-key";
-import { joinedKey, NICK_KEY, ownerKey, readStorage, removeStorage, writeStorage } from "@/lib/storage-keys";
+import { useDeviceStore } from "@/hooks/use-device-store";
+import { avatarForMeta } from "@/lib/avatar";
+import { dropOwnerToken, getRoomEntry, markRoomEnded, rememberRoom, saveDisplayName } from "@/lib/device-store";
+import {
+  joinedKey,
+  NICK_KEY,
+  ownerKey,
+  readStorage,
+  removeStorage,
+  sessionOwnerKey,
+  writeStorage,
+} from "@/lib/storage-keys";
 import type { Item, RoomMeta } from "@/lib/validation";
 import { DesktopComposer, PhoneComposer } from "./composer";
 import { DeleteRoomDialog, OwnerPanel } from "./delete-room";
@@ -43,8 +54,14 @@ export function RoomView({ roomId }: { roomId: string }) {
   const [link, setLink] = useState("");
   const [rc, setRc] = useState<RoomCrypto | null>(null);
   const [joined, setJoined] = useState<boolean | null>(null);
-  const [nickname, setNickname] = useState("");
+  const [roomKey, setRoomKey] = useState<string | null>(null);
+  // Name typed in this tab's nickname step, until the profile store has it.
+  const [typedNickname, setTypedNickname] = useState("");
+  const [legacyNickname, setLegacyNickname] = useState("");
   const [ownerToken, setOwnerToken] = useState<string | null>(null);
+  const device = useDeviceStore();
+  const nickname = device.profile?.displayName || typedNickname || legacyNickname;
+  const avatar = avatarForMeta(device.profile?.avatar ?? null, nickname);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
@@ -73,9 +90,15 @@ export function RoomView({ roomId }: { roomId: string }) {
   useEffect(() => {
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- syncing from browser-only APIs after mount
-    setNickname(readStorage("local", NICK_KEY) ?? "");
+    setLegacyNickname(readStorage("local", NICK_KEY) ?? "");
     setJoined(readStorage("session", joinedKey(roomId)) === "1");
-    setOwnerToken(readStorage("local", ownerKey(roomId)));
+    // Owner token: the on-device store, else this tab (remember off), else the old key.
+    void getRoomEntry(roomId).then((entry) => {
+      if (cancelled) return;
+      setOwnerToken(
+        entry?.ownerToken ?? readStorage("session", sessionOwnerKey(roomId)) ?? readStorage("local", ownerKey(roomId)),
+      );
+    });
     const key = takeRoomKey(roomId);
     if (encryptionUnavailable(window)) {
       setState({ kind: "status", status: "insecure" });
@@ -89,6 +112,7 @@ export function RoomView({ roomId }: { roomId: string }) {
       (imported) => {
         if (cancelled) return;
         setLink(roomLink(roomId, key));
+        setRoomKey(key);
         setRc(imported);
         void load(imported);
       },
@@ -139,6 +163,7 @@ export function RoomView({ roomId }: { roomId: string }) {
   const uploads = useFileUploads({
     rc,
     nickname,
+    avatar,
     meta: state.kind === "ready" ? state.meta : null,
     onStored,
     onGone,
@@ -151,12 +176,30 @@ export function RoomView({ roomId }: { roomId: string }) {
     if (rc && fileItemCount > 0) void load(rc, { background: true });
   }, [rc, fileItemCount, load]);
 
+  // Remember the room on this device once this tab has joined it (12.2), and keep its
+  // expiry current. Nothing is stored while "Remember rooms" is off.
+  const readyExpiresAt = state.kind === "ready" ? state.meta.expiresAt - state.clockOffsetMs : null;
+  const canRemember = joined === true && nickname !== "" && device.loaded;
+  useEffect(() => {
+    if (!canRemember || !roomKey || readyExpiresAt === null) return;
+    void rememberRoom({ roomId, key: roomKey, expiresAt: readyExpiresAt, ownerToken: ownerToken ?? undefined });
+  }, [canRemember, roomId, roomKey, readyExpiresAt, ownerToken]);
+
+  // A room that is over moves to "Past rooms"; its key is dropped (D-047).
+  const endedStatus = state.kind === "status" ? state.status : null;
+  useEffect(() => {
+    if (endedStatus === "expired" || endedStatus === "deleted" || endedStatus === "not_found" || expired) {
+      void markRoomEnded(roomId);
+    }
+  }, [endedStatus, expired, roomId]);
+
   const entries = useMemo<FeedEntry[]>(() => {
     const sent: FeedEntry[] = feed.items.map((item) => {
       const common = {
         id: item.id,
         nickname: item.meta?.nickname ?? "Someone",
         mine: feed.mine.has(item.id),
+        avatar: item.meta?.avatar,
         // Server time → this device's clock.
         createdAt: item.createdAt - clockOffsetMs,
         status: "sent" as const,
@@ -181,6 +224,7 @@ export function RoomView({ roomId }: { roomId: string }) {
     const pending: FeedEntry[] = feed.pending.map((p) => ({
       id: p.id,
       nickname: p.nickname,
+      avatar: p.avatar,
       mine: true,
       createdAt: p.createdAt,
       kind: "text",
@@ -192,6 +236,7 @@ export function RoomView({ roomId }: { roomId: string }) {
     const uploading: FeedEntry[] = uploads.tasks.map((t) => ({
       id: t.key,
       nickname: t.nickname,
+      avatar: t.avatar,
       mine: true,
       createdAt: t.createdAt,
       kind: "file",
@@ -205,20 +250,22 @@ export function RoomView({ roomId }: { roomId: string }) {
 
   const uploadKeys = useMemo(() => new Set(uploads.tasks.map((t) => t.key)), [uploads.tasks]);
 
-  if (state.kind === "loading" || joined === null) return <RoomLoading />;
+  if (state.kind === "loading" || joined === null || !device.loaded) return <RoomLoading />;
   if (state.kind === "status") {
     return <RoomStatusScreen status={state.status} onRetry={state.status === "error" && rc ? () => load(rc) : undefined} />;
   }
   if (expired || remainingMs === null) return <RoomStatusScreen status="expired" />;
 
-  function onJoin(name: string) {
-    writeStorage("local", NICK_KEY, name);
+  async function onJoin(name: string) {
+    // The name goes to the on-device profile (pre-fills the next nickname step). Wait for
+    // the write: leaving the page right after would otherwise abort it.
+    await saveDisplayName(name).catch(() => undefined);
     writeStorage("session", joinedKey(roomId), "1");
-    setNickname(name);
+    setTypedNickname(name);
     setJoined(true);
   }
 
-  const send = (text: string, snippet?: string) => feed.send(text, nickname, snippet);
+  const send = (text: string, snippet?: string) => feed.send(text, nickname, snippet, avatar);
 
   function onFiles(files: File[]) {
     const res = uploads.addFiles(files);
@@ -236,7 +283,8 @@ export function RoomView({ roomId }: { roomId: string }) {
   }
 
   function onDeleted(result: "deleted" | "gone") {
-    removeStorage("local", ownerKey(roomId));
+    void dropOwnerToken(roomId);
+    removeStorage("session", sessionOwnerKey(roomId));
     setOwnerToken(null);
     setDeleteOpen(false);
     if (result === "deleted") setState({ kind: "status", status: "deleted" });
@@ -247,7 +295,9 @@ export function RoomView({ roomId }: { roomId: string }) {
   const onRetry = (id: string) => (uploadKeys.has(id) ? uploads.retry(id) : void feed.retry(id));
   const onDiscard = (id: string) => (uploadKeys.has(id) ? uploads.discard(id) : feed.discard(id));
 
-  if (!joined && !isDesktop) {
+  // Joined in this tab, but the name was cleared since (Clear everything): ask again.
+  const inRoom = joined && nickname !== "";
+  if (!inRoom && !isDesktop) {
     return <NicknameScreen initialNickname={nickname} remainingMs={remainingMs} onJoin={onJoin} />;
   }
 
@@ -261,13 +311,13 @@ export function RoomView({ roomId }: { roomId: string }) {
             loaded={feed.loaded}
             offline={feed.offline}
             compact={!isDesktop}
-            nickname={joined ? nickname : ""}
+            nickname={inRoom ? nickname : ""}
             onRetry={onRetry}
             onDiscard={onDiscard}
             onDownload={onDownload}
             onLoadFile={onLoadFile}
           />
-          {isDesktop && <DesktopComposer onSend={send} onFiles={onFiles} disabled={!joined} />}
+          {isDesktop && <DesktopComposer onSend={send} onFiles={onFiles} disabled={!inRoom} />}
         </main>
         <aside aria-label="Room details" className="hidden flex-col gap-6 lg:flex">
           <InvitePanel link={link} roomId={roomId} />
@@ -275,8 +325,8 @@ export function RoomView({ roomId }: { roomId: string }) {
           {onDelete && <OwnerPanel onDelete={onDelete} />}
         </aside>
       </div>
-      {!isDesktop && <PhoneComposer onSend={send} onFiles={onFiles} disabled={!joined} />}
-      <DropOverlay enabled={joined} onFiles={onFiles} />
+      {!isDesktop && <PhoneComposer onSend={send} onFiles={onFiles} disabled={!inRoom} />}
+      <DropOverlay enabled={inRoom} onFiles={onFiles} />
       {ownerToken && (
         <DeleteRoomDialog
           open={deleteOpen}
@@ -286,7 +336,7 @@ export function RoomView({ roomId }: { roomId: string }) {
           onDeleted={onDeleted}
         />
       )}
-      {!joined && isDesktop && (
+      {!inRoom && isDesktop && (
         <NicknameDialog initialNickname={nickname} remainingMs={remainingMs} onJoin={onJoin} />
       )}
     </div>

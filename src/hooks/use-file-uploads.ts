@@ -6,6 +6,7 @@ import { encryptBytes, encryptString, type RoomCrypto } from "@/lib/crypto";
 import { randomBase64Url } from "@/lib/encoding";
 import { fileTooLargeMessage, noSpaceMessage, roomFullMessage } from "@/lib/file-messages";
 import { ENCRYPTION_OVERHEAD_BYTES, LIMITS } from "@/lib/limits";
+import type { Avatar } from "@/lib/avatar";
 import type { Item, ItemMeta, RoomMeta, UploadTarget } from "@/lib/validation";
 import { isGone } from "./use-room-feed";
 
@@ -20,6 +21,7 @@ export type UploadTask = {
   /** Plaintext bytes. */
   size: number;
   nickname: string;
+  avatar?: Avatar;
   /** Client clock, ms. */
   createdAt: number;
   stage: UploadStage;
@@ -43,6 +45,8 @@ type Work = {
 type Options = {
   rc: RoomCrypto | null;
   nickname: string;
+  /** Chosen avatar (D-048), sent in the encrypted meta. */
+  avatar?: Avatar;
   /** Latest room meta, for the quick client-side quota check. */
   meta: RoomMeta | null;
   /** A verified file item: add it to the feed and mark it as ours. */
@@ -67,7 +71,7 @@ function errorMessage(err: unknown): string {
  * A retry picks up where it failed: it re-verifies an uploaded file, re-uploads into a live
  * reservation, or starts over under a new item id.
  */
-export function useFileUploads({ rc, nickname, meta, onStored, onGone }: Options) {
+export function useFileUploads({ rc, nickname, avatar, meta, onStored, onGone }: Options) {
   const [tasks, setTasks] = useState<UploadTask[]>([]);
   const work = useRef(new Map<string, Work>());
   const tasksRef = useRef(tasks);
@@ -100,6 +104,7 @@ export function useFileUploads({ rc, nickname, meta, onStored, onGone }: Options
             mime: task.mime,
             size: task.size,
           };
+          if (task.avatar) m.avatar = task.avatar;
           w.sealedMeta = await encryptString(rc, w.itemId, "meta", JSON.stringify(m));
         }
         if (!w.uploaded) {
@@ -181,6 +186,7 @@ export function useFileUploads({ rc, nickname, meta, onStored, onGone }: Options
           mime: file.type || "application/octet-stream",
           size: file.size,
           nickname,
+          avatar,
           createdAt: Date.now(),
           stage: "encrypting",
           progress: 0,
@@ -194,7 +200,7 @@ export function useFileUploads({ rc, nickname, meta, onStored, onGone }: Options
       }
       return { accepted: accepted.length, errors };
     },
-    [meta, nickname, run],
+    [meta, nickname, avatar, run],
   );
 
   const retry = useCallback(
