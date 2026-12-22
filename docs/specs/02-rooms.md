@@ -22,7 +22,7 @@ Join box on home: accepts a full room link. If the pasted link has no `#key`, sh
 - Because the access token is derived with `salt = roomId` (see [03-encryption](./03-encryption.md)), the client needs `roomId` before it can compute `accessHash`. So creation is two calls in one action:
   1. `POST /api/rooms/reserve` → `{ roomId }` (rate-limited; reservation lives 60 s in Redis), then
   2. `POST /api/rooms { roomId, durationMinutes, accessHash, ownerHash }`.
-  (Phase 1–2, before encryption, can skip the hashes.)
+  Both hashes are required (400 otherwise). Every other room route needs the `X-Room-Token` header (D-019).
 - `expiresAt = now + durationMinutes`. Duration outside allowed values → 400.
 
 ## Redis model

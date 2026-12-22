@@ -8,11 +8,11 @@ All crypto runs in the browser with the Web Crypto API, in `src/lib/crypto.ts`. 
 |---|---|---|---|
 | Room key `K` | 32 random bytes (`crypto.getRandomValues`) | URL fragment `#<base64url(K)>`, then `sessionStorage` (D-009) | never |
 | Encryption key | `K` imported as AES-GCM 256 key, non-extractable | memory | never |
-| Access token `T` | `HKDF-SHA256(ikm=K, salt=utf8(roomId), info="share-space/access/v1", 32 bytes)` | memory | `T` on each request; stores only `SHA-256(T)` |
+| Access token `T` | `HKDF-SHA256(ikm=K, salt=utf8(roomId), info="share-space/access/v1", 32 bytes)` | memory | `T` on each request in the `X-Room-Token` header (base64url, D-019); stores only `SHA-256(T)` |
 | Owner token `O` | 32 random bytes | `localStorage["share-space:owner:<roomId>"]` | `O` on delete; stores only `SHA-256(O)` |
 
 - Server compares hashes in constant time (`crypto.timingSafeEqual`).
-- Wrong or missing token → 401. Returning 404 for room ids that don't exist is fine, because room ids are unguessable.
+- Hashes are `base64url(SHA-256(token bytes))`. Wrong or missing token → 401. Returning 404 for room ids that don't exist is fine, because room ids are unguessable.
 
 ## Encrypted value format
 
