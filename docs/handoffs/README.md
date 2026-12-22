@@ -28,3 +28,4 @@ Use the `handoff` skill (`.claude/skills/handoff/SKILL.md`). In short: copy [`TE
 | [0003](./0003-2026-12-22-phase-2-text-feed.md) | 2026-12-22 | Phase 2: text messages in the feed | Done |
 | [0004](./0004-2026-12-22-phase-3-encryption.md) | 2026-12-22 | Phase 3: encryption | Done |
 | [0005](./0005-2026-12-22-phase-4-files.md) | 2026-12-22 | Phase 4: files, upload, download, limits | Done (Cloudinary spike pending user) |
+| [0006](./0006-2026-12-22-phase-5-previews.md) | 2026-12-22 | Phase 5: previews and snippets | Done |

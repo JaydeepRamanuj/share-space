@@ -36,10 +36,11 @@ Over limit → 429 with `Retry-After`; UI shows "Slow down a little" toast.
 
 - `Content-Security-Policy`:
   `default-src 'self'; script-src 'self' 'nonce-<n>' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com wss://0.peerjs.com https://0.peerjs.com; media-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`
-  (adjust Cloudinary/PeerJS hosts to the ones actually used; Next.js nonce via middleware).
+  (adjust Cloudinary/PeerJS hosts to the ones actually used; Next.js nonce via `src/proxy.ts`, built by `src/lib/csp.ts`). Implemented in phase 5 without the PeerJS hosts, which phase 7 adds. `worker-src 'self' blob:` is added. Every page renders per request so the nonce applies (D-028). Development adds `'unsafe-eval'`.
 - `Referrer-Policy: no-referrer`
 - `X-Content-Type-Options: nosniff`
 - `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+- `X-Frame-Options: DENY` (for old browsers; `frame-ancestors` covers the rest)
 - `Strict-Transport-Security` (Vercel default on production domains)
 - API responses: `Cache-Control: no-store`
 
