@@ -18,7 +18,7 @@ Either device can be either role; the UI copy assumes phone/computer because tha
 2. Guest types the PIN (shadcn **InputOTP**, 6 slots, numeric, auto-submits on the 6th digit) → `peer.connect("share-space-<pin>-v1", { reliable: true })`.
 3. Host receives the connection and immediately:
    - stops accepting others (closes any further `connection` events at once) and, as soon as the data channel opens, calls `peer.disconnect()` to release the PIN; the live connection stays up (D-034). The guest also drops its signalling socket once the channel is open,
-   - shows the **approval** screen. Nothing is sent before approval, in either direction.
+   - shows the **approval** screen. No files or text are sent before approval, in either direction. The only pre-approval messages are the guest's `hello` (its browser, OS and device type, spec 12 §Phase 14, D-054) and the host's `approved`.
 4. Both sides compute the **security code** (D-003, D-007) once the data channel is open:
    - Read `a=fingerprint:` lines from local and remote SDP (`conn.peerConnection.localDescription/remoteDescription`).
    - `code = base32-like(SHA-256(sort([fpLocal, fpRemote]).join("|")))` → first 8 characters from the alphabet `23456789ABCDEFGHJKMNPQRSTUVWXYZ`, displayed `XXXX-XXXX`.
@@ -28,6 +28,7 @@ Either device can be either role; the UI copy assumes phone/computer because tha
 ## Wire protocol (JSON control messages + binary chunks)
 
 ```
+{ t: "hello", device: { os, browser, deviceType } }                   // guest → host, once, before approval
 { t: "approved" }
 { t: "offer", id, kind: "file"|"text", name?, mime?, size, text? }   // text inline if ≤ 64 KB
 <binary chunks for id>                                               // 16 KB each, sequential

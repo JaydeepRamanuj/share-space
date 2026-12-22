@@ -95,6 +95,7 @@ Requested by the user after phase 9 (2026-12-22), from testing on a phone. Each 
 - The guest sees, before connecting: "The phone will see your device type and network address."
 - Update the How it works page (direct steps and the "What the server can and can't see" list: these details go device to device, never through our server).
 - Tests: unit tests for UA parsing, IP classification and the hello schema; e2e that the approval screen shows the browser and OS.
+- As built (D-054): `src/lib/direct/device-info.ts`. `hello` is parsed by its own schema (not part of `controlSchema`): `os` and `browser` are 1–32 letters, digits, spaces and `.()-`, `deviceType` is `desktop | phone | tablet`; the host keeps the first valid one and ignores the rest. Private, loopback, link-local and CGNAT (100.64/10) addresses and IPv6 ULA/link-local count as "local network". A TURN pair shows "Via relay" with no address (the address would be the relay's). The details appear under the heading as soon as they arrive (hello and stats can land after the code); nothing is shown while neither is known. Playwright's Chromium reports the "Chromium" brand, so a real Chrome shows "Chrome" and Chromium builds show "Chromium".
 
 ## Phase 15: Installable app (PWA)
 
