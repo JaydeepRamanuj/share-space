@@ -35,7 +35,7 @@ Three interfaces in `src/lib/server/`, chosen by env at startup:
 
 Rules:
 - Route handlers depend only on the interfaces.
-- Local drivers are refused when `NODE_ENV=production` (startup error), so production can never silently fall back.
+- Local drivers are refused when `NODE_ENV=production` (startup error from `src/instrumentation.ts`, D-039), so production can never silently fall back.
 - The dev-only local upload route exists only when `BLOB_DRIVER=local`. Production uploads go browser → Cloudinary directly (spec: never through Vercel functions).
 - Quota updates must be atomic in both drivers (Lua scripts in Redis, a synchronous critical section in memory).
 

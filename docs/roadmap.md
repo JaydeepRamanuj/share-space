@@ -15,7 +15,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 6 | Automatic cleanup and owner delete | done (QStash/Cloudinary real-service checks pending user) | [0007](./handoffs/0007-2026-12-22-phase-6-cleanup.md) |
 | 7 | Direct transfer | done (manual phone on mobile data ↔ computer test pending user) | [0008](./handoffs/0008-2026-12-22-phase-7-direct-transfer.md) |
 | 8 | "How it works" page | done | [0009](./handoffs/0009-2026-12-22-phase-8-how-it-works.md) |
-| 9 | Hardening, accessibility, deploy readiness | todo | |
+| 9 | Hardening, accessibility, deploy readiness | done (deploy and real-service checks pending user) | [0010](./handoffs/0010-2026-12-22-phase-9-hardening.md) |
 
 ---
 

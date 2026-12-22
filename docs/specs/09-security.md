@@ -54,10 +54,12 @@ Fonts are self-hosted (`next/font`), so no third-party font requests.
 
 ## Server input rules
 
-- zod `.strict()` schemas on every route; body size caps before parsing.
+- zod `.strict()` schemas on every route; body size caps before parsing (`readBodyText` in `src/lib/server/http.ts` counts the bytes received, not just Content-Length; D-039). Import zod from `src/lib/zod.ts` (jitless, so the CSP sees no eval; D-040).
 - Constant-time hash comparison for tokens.
 - Every room route checks: exists → not deleted → not expired → token valid → rate limit → action.
 
 ## Phase 9 checklist
 
 Run `/security-review` on the branch, check headers on the deployed preview (securityheaders-style manual check), confirm Redis/Cloudinary contents are ciphertext, try the XSS payload set from [05-previews](./05-previews.md), and confirm a request without the token is refused on every room route.
+
+Status: done in phase 9 (handoff 0010): code review of every route, body caps, startup config check, unit test that every room route refuses a request without the token, CSP clean on every page (e2e), XSS payload set (e2e since phase 5). Pending user: headers and ciphertext checks on the deployed site (README "Check the deployment").

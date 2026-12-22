@@ -32,3 +32,4 @@ Use the `handoff` skill (`.claude/skills/handoff/SKILL.md`). In short: copy [`TE
 | [0007](./0007-2026-12-22-phase-6-cleanup.md) | 2026-12-22 | Phase 6: automatic cleanup and owner delete | Done (real-service checks pending user) |
 | [0008](./0008-2026-12-22-phase-7-direct-transfer.md) | 2026-12-22 | Phase 7: direct transfer | Done (manual mobile-data test pending user) |
 | [0009](./0009-2026-12-22-phase-8-how-it-works.md) | 2026-12-22 | Phase 8: "How it works" page | Done |
+| [0010](./0010-2026-12-22-phase-9-hardening.md) | 2026-12-22 | Phase 9: hardening, accessibility, deploy readiness | Done (deploy and real-service checks pending user) |
