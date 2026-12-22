@@ -36,3 +36,4 @@ Use the `handoff` skill (`.claude/skills/handoff/SKILL.md`). In short: copy [`TE
 | [0011](./0011-2026-12-22-v2-planning.md) | 2026-12-22 | v2 planning (phases 10–15) | Done |
 | [0012](./0012-2026-12-22-phase-10-phone-fixes.md) | 2026-12-22 | Phase 10: phone fixes and small UI bugs | Done (real-phone check pending user) |
 | [0013](./0013-2026-12-22-phase-11-markdown-snippets.md) | 2026-12-22 | Phase 11: Markdown and code snippets | Done |
+| [0014](./0014-2026-12-22-phase-12-device-profile.md) | 2026-12-22 | Phase 12: On-device profile and recent rooms | Done |

@@ -68,6 +68,7 @@ Requested by the user after phase 9 (2026-12-22), from testing on a phone. Each 
 - The display name pre-fills the nickname step. The avatar goes into each item's **encrypted** meta (≤ 64 bytes: kind, value, colour), and the feed shows it next to the nickname. The server sees neither.
 - The How it works page gains a short "What's stored on your device" entry.
 - Tests: unit tests for the store (fake-indexeddb in Vitest); e2e for create → listed on home → Forget, remember off → list empty, and the avatar shown on the other device.
+- As built (D-052): migrated owner tokens have no key or expiry, so they are stored keyless (not listed) until the room is opened from its link; with "Remember rooms" off the owner token lives in this tab's `sessionStorage`; a room that shows expired, deleted or not found moves to Past rooms at once; below 400 px the site header shows the logo mark without the wordmark; on phones the avatar button is in the home header (the room header has no room for it).
 
 ## Phase 13: Extend room time
 

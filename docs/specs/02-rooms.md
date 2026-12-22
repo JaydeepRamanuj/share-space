@@ -4,9 +4,9 @@
 
 1. **Create** (home): pick a duration (shadcn ToggleGroup: 10 min, 30 min, 1 hour, Custom → shadcn Select or number field with 5–120 min). Tap **Create room**.
    - Browser generates `roomId` (server-side, see below), room key and owner token, then navigates to `/room/<roomId>#<key>`.
-   - The owner token is stored in `localStorage["share-space:owner:<roomId>"]`.
+   - The owner token is stored in the on-device store's room entry (IndexedDB, spec 12 §12.1), or in this tab's `sessionStorage` while "Remember rooms" is off. Before Phase 12 it was `localStorage["share-space:owner:<roomId>"]`, which is still read for one release.
 2. **Invite**: room page shows QR code + copy link (full link with `#key`) and the hint "The part after # is the key".
-3. **Join**: opening the link shows the nickname step (Dialog on desktop, full screen on phone). Nickname saved in `localStorage["share-space:nick"]` and pre-filled next time.
+3. **Join**: opening the link shows the nickname step (Dialog on desktop, full screen on phone). The nickname is saved as the display name in the on-device profile (IndexedDB, spec 12 §12.1) and pre-filled next time (the old `localStorage["share-space:nick"]` is migrated and still read for one release).
 4. **Post**: anyone can post text, code snippets and files. Items appear in the shared feed.
 5. **Feed**: polls every 3 s while `document.visibilityState === "visible"`; immediate fetch on focus. Newest at the bottom; auto-scroll only if the user is already at the bottom.
 6. **Persistence**: items stay after the sender leaves.
@@ -49,7 +49,7 @@ type Item = {
   index: number;         // position in list, server-assigned
   createdAt: number;     // server time, ms
   kind: "text" | "file";
-  meta: string;          // encrypted JSON: { nickname, type: "text"|"snippet"|"file", language?, fileName?, mime?, size? }
+  meta: string;          // encrypted JSON: { nickname, type: "text"|"snippet"|"file", language?, fileName?, mime?, size?, avatar? }
   body?: string;         // encrypted text, kind = "text"
   file?: { size: number }; // ciphertext size, kind = "file" (blob id is derived server-side)
 };

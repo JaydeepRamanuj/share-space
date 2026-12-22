@@ -18,7 +18,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 9 | Hardening, accessibility, deploy readiness | done (deploy and real-service checks pending user) | [0010](./handoffs/0010-2026-12-22-phase-9-hardening.md) |
 | 10 | Phone fixes and small UI bugs | done (real-phone check pending user) | [0012](./handoffs/0012-2026-12-22-phase-10-phone-fixes.md) |
 | 11 | Markdown and code snippets | done | [0013](./handoffs/0013-2026-12-22-phase-11-markdown-snippets.md) |
-| 12 | On-device profile and recent rooms | todo | |
+| 12 | On-device profile and recent rooms | done | [0014](./handoffs/0014-2026-12-22-phase-12-device-profile.md) |
 | 13 | Extend room time | todo | |
 | 14 | Who is connecting (direct transfer) | todo | |
 | 15 | Installable app (PWA) | todo | |
