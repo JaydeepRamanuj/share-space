@@ -1,6 +1,8 @@
 # 07. Direct transfer (phone ↔ computer)
 
-Nothing is stored. Data goes over a WebRTC data channel (DTLS-encrypted), set up through the public PeerJS signaling server.
+Nothing is stored. Data goes over a WebRTC data channel (DTLS-encrypted), set up through a PeerJS signaling server: the public one by default, or `PEER_SERVER_URL` (D-033).
+
+Code: `src/lib/direct/` (`protocol.ts`, `sas.ts`, `chunker.ts`, `transfer-session.ts`, `connection.ts`, `peer-factory.ts`, `peer-server.ts`), `src/hooks/use-direct.ts`, `src/components/direct/`, `src/app/api/ice/route.ts`, `src/lib/server/ice.ts`.
 
 ## Roles
 
@@ -15,7 +17,7 @@ Either device can be either role; the UI copy assumes phone/computer because tha
    - PIN shown as `482 917` with a 2-minute progress bar. At expiry: destroy the peer, generate a new PIN automatically.
 2. Guest types the PIN (shadcn **InputOTP**, 6 slots, numeric, auto-submits on the 6th digit) → `peer.connect("share-space-<pin>-v1", { reliable: true })`.
 3. Host receives the connection and immediately:
-   - stops accepting others (closes any further `connection` events and calls `peer.disconnect()` to release the PIN; the live connection stays up),
+   - stops accepting others (closes any further `connection` events at once) and, as soon as the data channel opens, calls `peer.disconnect()` to release the PIN; the live connection stays up (D-034). The guest also drops its signalling socket once the channel is open,
    - shows the **approval** screen. Nothing is sent before approval, in either direction.
 4. Both sides compute the **security code** (D-003, D-007) once the data channel is open:
    - Read `a=fingerprint:` lines from local and remote SDP (`conn.peerConnection.localDescription/remoteDescription`).
@@ -34,15 +36,18 @@ Either device can be either role; the UI copy assumes phone/computer because tha
 { t: "bye" }
 ```
 
+- PeerJS `serialization: "raw"`: strings are control messages, ArrayBuffers are chunks (D-035).
+- Text over 64 KB is sent as `kind: "text"` with chunks and `done` (max 500 KB). Only the sender sends `cancel`.
 - One transfer at a time per direction (queue the rest).
 - Backpressure: set `dataChannel.bufferedAmountLowThreshold = 1 MB`; pause sending when `bufferedAmount > 4 MB`, resume on `bufferedamountlow`.
-- Receiver assembles chunks into a `Blob`, checks the SHA-256, then offers Save (and image preview on phone).
+- Receiver assembles chunks into a `Blob`, checks the SHA-256, then offers Save (always as `application/octet-stream`) and an image preview for PNG/JPEG/GIF/WebP/AVIF (D-035).
+- After `bye` or a closed channel both sides show "Session ended"; received items stay until the page is left.
 - Per-file limit: 10 MB for the MVP (same as rooms; spec "files over 10 MB" is out of scope).
 
 ## ICE servers
 
 - Default: public Google STUN (`stun:stun.l.google.com:19302`).
-- `GET /api/ice` returns `{ iceServers }` built from `ICE_SERVERS_JSON` and, if configured, short-lived TURN credentials. Client fetches it before creating the peer. No TURN secrets in the client bundle.
+- `GET /api/ice` returns `{ iceServers, peer }`: the default STUN plus the servers in `ICE_SERVERS_JSON` (zod-validated), and the signalling server config. Client fetches it before creating the peer. No TURN secrets in the client bundle. Rate limited 30/min per IP. Short-lived TURN credentials are not built yet (D-036).
 - If the connection doesn't reach `connected` within 15 s, show: "Couldn't connect directly. Your network may block peer-to-peer connections." and log (console only) the ICE candidate types seen, to diagnose the TURN need.
 
 ## Security notes
@@ -53,7 +58,9 @@ Either device can be either role; the UI copy assumes phone/computer because tha
 
 ## Required tests
 
-Unit: chunker splits and reassembles (including empty and exact-multiple sizes); SAS code is identical regardless of fingerprint order and differs when one changes; offer validation. E2E: two Playwright browser contexts on the same machine complete PIN → approve → file transfer (uses the public PeerJS server; mark as a networked test that can be skipped offline). Manual: phone on mobile data + computer on Wi-Fi; report whether TURN is needed.
+Unit: chunker splits and reassembles (including empty and exact-multiple sizes); SAS code is identical regardless of fingerprint order and differs when one changes; offer validation. E2E: two Playwright browser contexts on the same machine complete PIN → approve → file transfer (uses a local PeerJS server started by `playwright.config.ts`, D-033). Manual: phone on mobile data + computer on Wi-Fi; report whether TURN is needed.
+
+Implemented in `tests/unit/direct.test.ts`, `tests/unit/direct-connection.test.ts` (PIN rotation, collisions, one device per PIN, approval, timeout, with fake peers and fake timers) and `tests/e2e/direct.spec.ts`.
 
 ## Mockups
 

@@ -80,7 +80,8 @@ Validated with zod in `src/lib/env.ts`. `.env.example` lists them all.
 | `QSTASH_TOKEN`, `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY` | `SCHEDULER_DRIVER=qstash` | |
 | `APP_BASE_URL` | always | Used for QStash callback URLs |
 | `ROOM_MAX_MINUTES` | optional | Default 120 |
-| `ICE_SERVERS_JSON` | optional | Extra STUN/TURN servers; default public STUN |
+| `ICE_SERVERS_JSON` | optional | Extra STUN/TURN servers (JSON array), added to the default public STUN |
+| `PEER_SERVER_URL` | optional | PeerJS signalling server (default `https://0.peerjs.com/`). Also added to the CSP `connect-src` (D-033) |
 | `TURN_*` | optional | If a TURN provider with short-lived credentials is used |
 | `DEV_ALLOW_SHORT_ROOMS` | optional | `1` allows 1-minute rooms (testing expiry); ignored when `VERCEL_ENV=production` |
 | `RATE_LIMIT_ROOM_CREATE` | optional | Rooms per IP per 10 min (default 5) |

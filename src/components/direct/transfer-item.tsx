@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Download, X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -39,7 +39,10 @@ export function TransferItem({
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-3">
-            <p className="truncate font-medium" title={t.kind === "file" ? t.name : undefined}>
+            <p
+              className={cn("font-medium", t.kind === "text" ? "line-clamp-3 break-words" : "truncate")}
+              title={t.kind === "file" ? t.name : undefined}
+            >
               {title}
             </p>
             {active && (
@@ -59,7 +62,6 @@ export function TransferItem({
             onClick={() => saveBytes(t.blob as Blob, t.name)}
             aria-label={`Save ${t.name}`}
           >
-            <Download className="md:hidden" aria-hidden />
             Save
           </Button>
         )}

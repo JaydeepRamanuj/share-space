@@ -29,6 +29,7 @@ Out of scope: a malicious member of a room (anyone with the link can read and po
 | Read room meta | 60 per min per IP per room |
 | Read feed | 120 per min per IP per room (3 s polling = 20/min per device; D-016) |
 | Download URL | 60 per min per IP per room |
+| ICE config (`/api/ice`) | 30 per min per IP (D-036) |
 
 Over limit → 429 with `Retry-After`; UI shows "Slow down a little" toast.
 
@@ -36,7 +37,7 @@ Over limit → 429 with `Retry-After`; UI shows "Slow down a little" toast.
 
 - `Content-Security-Policy`:
   `default-src 'self'; script-src 'self' 'nonce-<n>' 'strict-dynamic'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://api.cloudinary.com https://res.cloudinary.com wss://0.peerjs.com https://0.peerjs.com; media-src 'self' blob:; frame-src 'none'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'`
-  (adjust Cloudinary/PeerJS hosts to the ones actually used; Next.js nonce via `src/proxy.ts`, built by `src/lib/csp.ts`). Implemented in phase 5 without the PeerJS hosts, which phase 7 adds. `worker-src 'self' blob:` is added. Every page renders per request so the nonce applies (D-028). Development adds `'unsafe-eval'`.
+  (adjust Cloudinary/PeerJS hosts to the ones actually used; Next.js nonce via `src/proxy.ts`, built by `src/lib/csp.ts`). Implemented in phase 5; phase 7 adds the PeerJS signalling server's origins from `PEER_SERVER_URL` (default `https://0.peerjs.com` + `wss://0.peerjs.com`, D-033). `worker-src 'self' blob:` is added. Every page renders per request so the nonce applies (D-028). Development adds `'unsafe-eval'`.
 - `Referrer-Policy: no-referrer`
 - `X-Content-Type-Options: nosniff`
 - `Permissions-Policy: camera=(), microphone=(), geolocation=()`

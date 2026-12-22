@@ -30,3 +30,4 @@ Use the `handoff` skill (`.claude/skills/handoff/SKILL.md`). In short: copy [`TE
 | [0005](./0005-2026-12-22-phase-4-files.md) | 2026-12-22 | Phase 4: files, upload, download, limits | Done (Cloudinary spike pending user) |
 | [0006](./0006-2026-12-22-phase-5-previews.md) | 2026-12-22 | Phase 5: previews and snippets | Done |
 | [0007](./0007-2026-12-22-phase-6-cleanup.md) | 2026-12-22 | Phase 6: automatic cleanup and owner delete | Done (real-service checks pending user) |
+| [0008](./0008-2026-12-22-phase-7-direct-transfer.md) | 2026-12-22 | Phase 7: direct transfer | Done (manual mobile-data test pending user) |
