@@ -10,7 +10,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 1 | Scaffold, drivers, create/join room with expiry | done | [0002](./handoffs/0002-2026-12-22-phase-1-scaffold-rooms.md) |
 | 2 | Text messages in the feed | done | [0003](./handoffs/0003-2026-12-22-phase-2-text-feed.md) |
 | 3 | Encryption | done | [0004](./handoffs/0004-2026-12-22-phase-3-encryption.md) |
-| 4 | Files: upload, download, limits | todo | |
+| 4 | Files: upload, download, limits | done (Cloudinary CORS spike pending user) | [0005](./handoffs/0005-2026-12-22-phase-4-files.md) |
 | 5 | Previews and snippets | todo | |
 | 6 | Automatic cleanup and owner delete | todo | |
 | 7 | Direct transfer | todo | |

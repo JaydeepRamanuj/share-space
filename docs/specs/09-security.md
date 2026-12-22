@@ -24,7 +24,8 @@ Out of scope: a malicious member of a room (anyone with the link can read and po
 |---|---|
 | Reserve/create room | 5 per 10 min per IP |
 | Post text item | 30 per min per IP per room |
-| Sign upload | 20 per 10 min per IP per room |
+| Sign upload | 40 per 10 min per IP per room (D-023) |
+| Verify upload | 30 per min per IP per room |
 | Read room meta | 60 per min per IP per room |
 | Read feed | 120 per min per IP per room (3 s polling = 20/min per device; D-016) |
 | Download URL | 60 per min per IP per room |
