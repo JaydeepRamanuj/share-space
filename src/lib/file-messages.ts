@@ -3,8 +3,12 @@ import { LIMITS, MB } from "./limits";
 /** Plain-words file errors (docs/specs/04-files.md), shared by client and server. */
 const mb = (bytes: number) => (bytes / MB).toFixed(1);
 
+const LIMIT_MB = LIMITS.maxFileBytes / MB;
+
 export const fileTooLargeMessage = (bytes: number) =>
-  `This file is ${mb(bytes)} MB. The limit is ${LIMITS.maxFileBytes / MB} MB.`;
+  Number(mb(bytes)) <= LIMIT_MB
+    ? `This file is just over the ${LIMIT_MB} MB limit.`
+    : `This file is ${mb(bytes)} MB. The limit is ${LIMIT_MB} MB.`;
 
 export const roomFullMessage = () => `This room is full (${LIMITS.maxFilesPerRoom} files).`;
 

@@ -115,7 +115,7 @@ describe("file uploads", () => {
     const roomId = await newRoom();
     const over = await sign(roomId, { itemId: newId(), size: LIMITS.maxFileBytes + 1 });
     expect(over.res.status).toBe(413);
-    expect(over.body.error.message).toMatch(/The limit is 10 MB/);
+    expect(over.body.error.message).toMatch(/10 MB limit/);
     expect((await sign(roomId, { itemId: newId(), size: 100, extra: 1 })).res.status).toBe(400);
     expect((await sign(roomId, { itemId: newId(), size: 3 })).res.status).toBe(400);
   });
@@ -135,7 +135,7 @@ describe("file uploads", () => {
     const roomId = await newRoom();
     const { itemId, sign: s, verify: v } = await uploadFile(roomId, LIMITS.maxFileBytes + 1, 1000);
     expect(v!.res.status).toBe(413);
-    expect(v!.body.error.message).toMatch(/The limit is 10 MB/);
+    expect(v!.body.error.message).toBe("This file is just over the 10 MB limit.");
     expect(await blobs.stat(roomId, itemId)).toBeNull();
     expect(await store.getUpload(roomId, s.body.reservationId, Date.now())).toBeNull();
     expect(await store.getRoom(roomId)).toMatchObject({ fileCount: 0, totalBytes: 0 });
@@ -163,8 +163,7 @@ describe("file uploads", () => {
   it("refuses the 21st file", async () => {
     const roomId = await newRoom();
     for (let i = 0; i < 20; i++) expect((await uploadFile(roomId, 100)).verify!.res.status).toBe(201);
-    // Another device: this IP has used its 20 sign calls (the rate limit equals the file cap).
-    const s = await sign(roomId, { itemId: newId(), size: 100 }, undefined, "198.51.100.7");
+    const s = await sign(roomId, { itemId: newId(), size: 100 });
     expect(s.res.status).toBe(413);
     expect(s.body.error.message).toBe("This room is full (20 files).");
   });
@@ -177,9 +176,9 @@ describe("file uploads", () => {
     expect(s.body.error.message).toMatch(/isn't enough space/);
   });
 
-  it("rate limits sign upload at 20 per 10 min per IP per room", async () => {
+  it("rate limits sign upload at 40 per 10 min per IP per room (D-023)", async () => {
     const roomId = await newRoom();
-    for (let i = 0; i < 20; i++) expect((await sign(roomId, { itemId: newId(), size: 30 })).res.status).not.toBe(429);
+    for (let i = 0; i < 40; i++) expect((await sign(roomId, { itemId: newId(), size: 30 })).res.status).not.toBe(429);
     const res = await sign(roomId, { itemId: newId(), size: 30 });
     expect(res.res.status).toBe(429);
     expect(res.res.headers.get("retry-after")).toBeTruthy();

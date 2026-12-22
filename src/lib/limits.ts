@@ -71,8 +71,11 @@ export const RATE_LIMITS = {
   feedRead: { limit: 120, windowMs: 60 * 1000 },
   /** Post text item: 30 per min per IP per room. */
   itemPost: { limit: 30, windowMs: 60 * 1000 },
-  /** Sign upload: 20 per 10 min per IP per room. */
-  signUpload: { limit: 20, windowMs: 10 * 60 * 1000 },
+  /**
+   * Sign upload: 40 per 10 min per IP per room (D-023; spec 09 says 20, which equals the
+   * file cap, so one retry or two devices on the same Wi-Fi could not fill a room).
+   */
+  signUpload: { limit: 40, windowMs: 10 * 60 * 1000 },
   /** Verify upload: counted like a post (30 per min per IP per room). */
   verifyUpload: { limit: 30, windowMs: 60 * 1000 },
   /** Download URL: 60 per min per IP per room. */
