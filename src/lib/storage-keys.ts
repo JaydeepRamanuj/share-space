@@ -1,6 +1,10 @@
 /** Browser storage keys (docs/specs/02-rooms.md). */
+/** Old localStorage keys (before the on-device store, Phase 12): still read for one release. */
 export const NICK_KEY = "share-space:nick";
-export const ownerKey = (roomId: string) => `share-space:owner:${roomId}`;
+export const OWNER_KEY_PREFIX = "share-space:owner:";
+export const ownerKey = (roomId: string) => `${OWNER_KEY_PREFIX}${roomId}`;
+/** sessionStorage: the owner token for this tab when "Remember rooms" is off. */
+export const sessionOwnerKey = (roomId: string) => `share-space:owner-tab:${roomId}`;
 /** sessionStorage: this tab already passed the nickname step for the room. */
 export const joinedKey = (roomId: string) => `share-space:joined:${roomId}`;
 

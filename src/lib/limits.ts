@@ -32,6 +32,8 @@ export const LIMITS = {
   feedPollMs: 3_000,
   feedPollOfflineMs: 10_000,
   feedPageSize: 100,
+  /** Avatar in the encrypted item meta (D-048): kind, value and colour as JSON. */
+  maxAvatarBytes: 64,
 } as const;
 
 /** Room durations (D-004, proposed). */
@@ -43,6 +45,8 @@ export const DURATION = {
   defaultMaxMinutes: 120,
   /** Only with DEV_ALLOW_SHORT_ROOMS=1. */
   devMinMinutes: 1,
+  /** Highest value ROOM_MAX_MINUTES accepts: no room can outlive this. */
+  maxMinutesCeiling: 24 * 60,
 } as const;
 
 /** Room countdown turns amber below this. */

@@ -1,3 +1,4 @@
+import { avatarSchema } from "./avatar";
 import { z } from "@/lib/zod";
 import { LIMITS } from "./limits";
 
@@ -180,6 +181,9 @@ export const itemMetaSchema = z
     fileName: z.string().max(255).optional(),
     mime: z.string().max(255).optional(),
     size: z.number().int().nonnegative().optional(),
+    /** D-048: initials or emoji, ≤ 64 bytes. Encrypted like the rest of the meta. */
+    // A malformed avatar from another device is dropped, not the whole item.
+    avatar: avatarSchema.optional().catch(undefined),
   })
   .strict();
 export type ItemMeta = z.infer<typeof itemMetaSchema>;

@@ -33,7 +33,7 @@ const schema = z
     QSTASH_NEXT_SIGNING_KEY: z.string().min(1).optional(),
 
     APP_BASE_URL: z.url().optional(),
-    ROOM_MAX_MINUTES: positiveInt.max(24 * 60).optional(),
+    ROOM_MAX_MINUTES: positiveInt.max(DURATION.maxMinutesCeiling).optional(),
     /** Extra ICE servers (TURN) as a JSON array; validated by `src/lib/server/ice.ts`. */
     ICE_SERVERS_JSON: z.string().optional(),
     /** PeerJS signalling server, e.g. `https://peer.example.com/`. Default: the public PeerJS cloud. */
