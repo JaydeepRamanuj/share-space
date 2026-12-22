@@ -1,12 +1,15 @@
 "use client";
 
-import { MessageSquareDashed } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useCountdown } from "@/hooks/use-countdown";
+import { useRoomFeed } from "@/hooks/use-room-feed";
 import { ApiError, getRoom } from "@/lib/api-client";
 import { joinedKey, NICK_KEY, readStorage, writeStorage } from "@/lib/storage-keys";
-import type { RoomMeta } from "@/lib/validation";
+import { itemMetaSchema, type RoomMeta } from "@/lib/validation";
+import { DesktopComposer, PhoneComposer } from "./composer";
+import { Feed } from "./feed";
+import type { FeedEntry } from "./feed-item";
 import { InvitePanel } from "./invite-panel";
 import { NicknameDialog, NicknameScreen } from "./nickname-step";
 import { RoomHeader } from "./room-header";
@@ -17,6 +20,16 @@ type State =
   | { kind: "loading" }
   | { kind: "ready"; meta: RoomMeta; clockOffsetMs: number }
   | { kind: "status"; status: RoomStatus };
+
+/** Phase 2: meta is plain JSON. Phase 3 decrypts it first. */
+function readNickname(meta: string): string | null {
+  try {
+    const parsed = itemMetaSchema.safeParse(JSON.parse(meta));
+    return parsed.success ? parsed.data.nickname : null;
+  } catch {
+    return null;
+  }
+}
 
 function statusFromError(err: unknown): RoomStatus {
   if (err instanceof ApiError) {
@@ -76,6 +89,35 @@ export function RoomView({ roomId }: { roomId: string }) {
     state.kind === "ready" ? state.clockOffsetMs : 0,
   );
   const expired = state.kind === "ready" && remainingMs === 0;
+  const clockOffsetMs = state.kind === "ready" ? state.clockOffsetMs : 0;
+
+  const onGone = useCallback(() => void load({ background: true }), [load]);
+  const feed = useRoomFeed({ roomId, enabled: state.kind === "ready" && !expired, onGone });
+
+  const entries = useMemo<FeedEntry[]>(() => {
+    const sent: FeedEntry[] = feed.items.map((item) => {
+      const name = readNickname(item.meta);
+      return {
+        id: item.id,
+        nickname: name ?? "Someone",
+        mine: feed.mine.has(item.id),
+        // Server time → this device's clock.
+        createdAt: item.createdAt - clockOffsetMs,
+        text: name === null ? null : item.body,
+        status: "sent",
+      };
+    });
+    const pending: FeedEntry[] = feed.pending.map((p) => ({
+      id: p.id,
+      nickname: readNickname(p.meta) ?? nickname,
+      mine: true,
+      createdAt: p.createdAt,
+      text: p.body,
+      status: p.status,
+      error: p.error,
+    }));
+    return [...sent, ...pending];
+  }, [feed.items, feed.pending, feed.mine, clockOffsetMs, nickname]);
 
   if (state.kind === "loading" || joined === null) return <RoomLoading />;
   if (state.kind === "status") {
@@ -90,6 +132,8 @@ export function RoomView({ roomId }: { roomId: string }) {
     setJoined(true);
   }
 
+  const send = (text: string) => feed.send(text, nickname);
+
   if (!joined && !isDesktop) {
     return <NicknameScreen initialNickname={nickname} remainingMs={remainingMs} onJoin={onJoin} />;
   }
@@ -97,25 +141,25 @@ export function RoomView({ roomId }: { roomId: string }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <RoomHeader roomId={roomId} remainingMs={remainingMs} link={link} />
-      <div className="mx-auto grid w-full max-w-7xl flex-1 gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
-        <main aria-label="Room feed" className="flex min-w-0 flex-col">
-          <div
-            aria-live="polite"
-            className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed bg-card/50 px-6 py-16 text-center"
-            data-testid="feed-empty"
-          >
-            <MessageSquareDashed className="size-8 text-caption" aria-hidden />
-            <p className="font-medium">Nothing here yet. Post the first message.</p>
-            <p className="text-sm text-caption">
-              {joined && nickname ? `You're in as ${nickname}. ` : ""}Messages and files arrive in the next update.
-            </p>
-          </div>
+      <div className="mx-auto grid w-full max-w-7xl flex-1 gap-8 px-4 py-5 sm:px-6 md:py-8 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px]">
+        <main aria-label="Room feed" className="flex min-w-0 flex-col gap-6">
+          <Feed
+            entries={entries}
+            loaded={feed.loaded}
+            offline={feed.offline}
+            compact={!isDesktop}
+            nickname={joined ? nickname : ""}
+            onRetry={(id) => void feed.retry(id)}
+            onDiscard={feed.discard}
+          />
+          {isDesktop && <DesktopComposer onSend={send} disabled={!joined} />}
         </main>
         <aside aria-label="Room details" className="hidden flex-col gap-6 lg:flex">
           <InvitePanel link={link} roomId={roomId} />
           <StoragePanel meta={state.meta} />
         </aside>
       </div>
+      {!isDesktop && <PhoneComposer onSend={send} disabled={!joined} />}
       {!joined && isDesktop && (
         <NicknameDialog initialNickname={nickname} remainingMs={remainingMs} onJoin={onJoin} />
       )}

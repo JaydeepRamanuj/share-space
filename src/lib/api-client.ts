@@ -1,7 +1,10 @@
 import type { z } from "zod";
+import type { Item, ListItemsResponse, PostItemBody } from "./validation";
 import {
   createRoomResponseSchema,
   errorResponseSchema,
+  listItemsResponseSchema,
+  postItemResponseSchema,
   reserveRoomResponseSchema,
   roomMetaSchema,
   type ErrorCode,
@@ -14,6 +17,8 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: ErrorCode | "network",
     message: string,
+    /** From Retry-After on 429, in ms. */
+    readonly retryAfterMs?: number,
   ) {
     super(message);
   }
@@ -34,7 +39,11 @@ async function request<S extends z.ZodType>(path: string, init: RequestInit, sch
   const data: unknown = await res.json().catch(() => null);
   if (!res.ok) {
     const parsed = errorResponseSchema.safeParse(data);
-    if (parsed.success) throw new ApiError(res.status, parsed.data.error.code, parsed.data.error.message);
+    const retryAfter = Number(res.headers.get("retry-after"));
+    const retryAfterMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : undefined;
+    if (parsed.success) {
+      throw new ApiError(res.status, parsed.data.error.code, parsed.data.error.message, retryAfterMs);
+    }
     throw new ApiError(res.status, "internal", "Something went wrong. Try again.");
   }
   const parsed = schema.safeParse(data);
@@ -52,4 +61,21 @@ export function createRoom(body: { roomId: string; durationMinutes: number }) {
 
 export function getRoom(roomId: string): Promise<RoomMeta> {
   return request(`/api/rooms/${encodeURIComponent(roomId)}`, { method: "GET" }, roomMetaSchema);
+}
+
+export function listItems(roomId: string, since: number): Promise<ListItemsResponse> {
+  return request(
+    `/api/rooms/${encodeURIComponent(roomId)}/items?since=${since}`,
+    { method: "GET" },
+    listItemsResponseSchema,
+  );
+}
+
+export async function postItem(roomId: string, body: PostItemBody): Promise<Item> {
+  const res = await request(
+    `/api/rooms/${encodeURIComponent(roomId)}/items`,
+    { method: "POST", body: JSON.stringify(body) },
+    postItemResponseSchema,
+  );
+  return res.item;
 }

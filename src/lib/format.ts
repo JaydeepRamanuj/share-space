@@ -24,3 +24,24 @@ export function formatMB(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   return Number.isInteger(mb) ? String(mb) : mb.toFixed(1);
 }
+
+/** "AR" for "Aarav Rao", "MI" for "Mia". Uppercase, at most 2 characters. */
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return "?";
+  const chars = (w: string) => Array.from(w);
+  const out = words.length > 1 ? chars(words[0])[0] + chars(words[1])[0] : chars(words[0]).slice(0, 2).join("");
+  return out.toUpperCase();
+}
+
+/**
+ * Relative time: "just now", "12 min ago", "3 h ago" (long) or "now", "12m", "3h" (short).
+ */
+export function formatRelativeTime(thenMs: number, nowMs: number, style: "long" | "short" = "long"): string {
+  const s = Math.max(0, Math.floor((nowMs - thenMs) / 1000));
+  if (s < 60) return style === "long" ? "just now" : "now";
+  const m = Math.floor(s / 60);
+  if (m < 60) return style === "long" ? `${m} min ago` : `${m}m`;
+  const h = Math.floor(m / 60);
+  return style === "long" ? `${h} h ago` : `${h}h`;
+}

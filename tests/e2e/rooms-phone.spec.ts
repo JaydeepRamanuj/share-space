@@ -1,4 +1,5 @@
 import { devices, expect, test } from "@playwright/test";
+import { createRoom } from "./helpers";
 
 test.use({ ...devices["Pixel 7"] });
 
@@ -19,4 +20,20 @@ test("phone: full-screen nickname step, then invite sheet with QR", async ({ pag
   await expect(sheet).toBeVisible();
   await expect(sheet.getByTestId("invite-qr")).toBeVisible();
   await expect(sheet.getByRole("button", { name: "Copy link" })).toBeVisible();
+});
+
+test("phone composer sends with the button; Enter adds a line", async ({ page }) => {
+  await createRoom(page);
+  await page.getByLabel("Your nickname").fill("Phone");
+  await page.getByRole("button", { name: "Enter room" }).click();
+  const box = page.getByRole("textbox", { name: "Message" });
+  await box.fill("first");
+  await box.press("Enter");
+  await box.pressSequentially("second");
+  await expect(page.getByTestId("feed-item")).toHaveCount(0);
+  await page.getByRole("button", { name: "Send" }).click();
+  const text = page.getByTestId("feed-item-text");
+  await expect(text).toHaveText("first\nsecond");
+  await expect(page.getByTestId("feed-item")).toHaveAttribute("data-status", "sent");
+  await expect(page.getByText("now", { exact: true })).toBeVisible();
 });

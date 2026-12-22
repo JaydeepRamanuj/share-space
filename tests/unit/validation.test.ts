@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRoomBodySchema, nicknameSchema, parseRoomLink } from "@/lib/validation";
-import { formatMinutesLeft, formatRemaining, shortRoomId } from "@/lib/format";
+import { formatMinutesLeft, formatRelativeTime, formatRemaining, initials, shortRoomId } from "@/lib/format";
 
 const ID = "AbCdEfGhIjKlMnOpQrSt_-";
 
@@ -60,5 +60,23 @@ describe("format", () => {
     expect(formatMinutesLeft(41 * 60_000 + 1)).toBe("42 min");
     expect(formatMinutesLeft(30_000)).toBe("1 min");
     expect(shortRoomId(ID)).toBe("AbCd…_-");
+  });
+});
+
+describe("format helpers for the feed", () => {
+  it("initials", () => {
+    expect(initials("Aarav")).toBe("AA");
+    expect(initials("Mia Lopez")).toBe("ML");
+    expect(initials("  zoë  ")).toBe("ZO");
+    expect(initials("😀x")).toBe("😀X");
+    expect(initials("")).toBe("?");
+  });
+  it("relative time", () => {
+    const now = 10_000_000;
+    expect(formatRelativeTime(now - 5_000, now)).toBe("just now");
+    expect(formatRelativeTime(now + 5_000, now)).toBe("just now");
+    expect(formatRelativeTime(now - 12 * 60_000, now)).toBe("12 min ago");
+    expect(formatRelativeTime(now - 12 * 60_000, now, "short")).toBe("12m");
+    expect(formatRelativeTime(now - 2 * 3_600_000, now, "short")).toBe("2h");
   });
 });

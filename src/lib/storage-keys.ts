@@ -4,6 +4,9 @@ export const ownerKey = (roomId: string) => `share-space:owner:${roomId}`;
 /** sessionStorage: this tab already passed the nickname step for the room. */
 export const joinedKey = (roomId: string) => `share-space:joined:${roomId}`;
 
+/** sessionStorage: ids of items this tab posted in the room (shown as "You"). */
+export const mineKey = (roomId: string) => `share-space:mine:${roomId}`;
+
 export function readStorage(storage: "local" | "session", key: string): string | null {
   try {
     return (storage === "local" ? localStorage : sessionStorage).getItem(key);
