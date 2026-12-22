@@ -38,7 +38,7 @@ Requested by the user after phase 9 (2026-12-22), from testing on a phone. Each 
 - The receiver never guesses: the language travels in the encrypted item meta, as snippets already do.
 
 ### 11.2 Automatic language detection with highlight.js (D-045)
-- On paste into snippet mode, or when the user picks "Auto", run highlight.js `highlightAuto` on the text, restricted to the languages in `SNIPPET_LANGUAGES`. Pre-select the result if its relevance passes a threshold (tune in tests), otherwise Plain text. The user can always change it.
+- On paste into snippet mode, or when the user picks "Detect automatically" in the language Select, run highlight.js `highlightAuto` on the text, restricted to the languages in `SNIPPET_LANGUAGES`. Pre-select the result if its relevance passes a threshold (tune in tests), otherwise Plain text. The user can always change it; a language picked by hand is kept on later pastes (D-051).
 - Load highlight.js **core + only those languages**, lazily (dynamic import on first paste), so the room page's first load doesn't grow.
 - Rendering stays with Shiki (`codeToTokens` → React elements, D-030). highlight.js only detects, so no new `dangerouslySetInnerHTML`.
 - Test (unit): fixtures for each supported language detect correctly; short or ambiguous text → Plain text. Test (e2e): pasting TypeScript selects TypeScript, and the other device sees it highlighted.

@@ -35,3 +35,4 @@ Use the `handoff` skill (`.claude/skills/handoff/SKILL.md`). In short: copy [`TE
 | [0010](./0010-2026-12-22-phase-9-hardening.md) | 2026-12-22 | Phase 9: hardening, accessibility, deploy readiness | Done (deploy and real-service checks pending user) |
 | [0011](./0011-2026-12-22-v2-planning.md) | 2026-12-22 | v2 planning (phases 10–15) | Done |
 | [0012](./0012-2026-12-22-phase-10-phone-fixes.md) | 2026-12-22 | Phase 10: phone fixes and small UI bugs | Done (real-phone check pending user) |
+| [0013](./0013-2026-12-22-phase-11-markdown-snippets.md) | 2026-12-22 | Phase 11: Markdown and code snippets | Done |
