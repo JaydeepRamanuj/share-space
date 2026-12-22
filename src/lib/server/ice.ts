@@ -1,5 +1,5 @@
 import "server-only";
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { peerServerConfig, type PeerServerConfig } from "@/lib/direct/peer-server";
 import { ConfigError, getEnv, type Env } from "@/lib/env";
 import { RATE_LIMITS } from "@/lib/limits";

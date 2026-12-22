@@ -14,6 +14,7 @@ export default async function DirectPage({ searchParams }: PageProps<"/direct">)
         <DirectView role={role} />
       ) : (
         <main className="mx-auto w-full max-w-xl flex-1 px-4 py-10 md:py-16">
+          <h1 className="sr-only">Direct transfer</h1>
           <DirectTransferCard />
         </main>
       )}

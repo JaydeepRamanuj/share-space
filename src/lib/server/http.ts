@@ -1,6 +1,6 @@
 import "server-only";
 import { unstable_rethrow } from "next/navigation";
-import type { z } from "zod";
+import type { z } from "@/lib/zod";
 import { ConfigError } from "@/lib/env";
 import type { ErrorCode } from "@/lib/validation";
 

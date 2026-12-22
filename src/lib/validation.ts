@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { LIMITS } from "./limits";
 
 /** 16 random bytes, base64url without padding. */

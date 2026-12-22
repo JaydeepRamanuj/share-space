@@ -1,4 +1,4 @@
-import type { z } from "zod";
+import type { z } from "@/lib/zod";
 import type { Item, ListItemsResponse, PostItemBody, SignUploadResponse, UploadTarget, VerifyUploadBody } from "./validation";
 import {
   createRoomResponseSchema,

@@ -127,6 +127,7 @@ function PhoneConnected({ peerLabel, transfers, ended, onEnd, onRestart, sendFil
 
   return (
     <main className="flex flex-1 flex-col gap-5 px-5 pt-2 pb-6">
+      <h1 className="sr-only">Direct transfer</h1>
       <StatusBanner peerLabel={peerLabel} ended={ended} compact />
       {!ended && (
         <div className="grid grid-cols-3 gap-3">
@@ -205,6 +206,7 @@ function DesktopConnected({ peerLabel, transfers, ended, onEnd, onRestart, sendF
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-6 py-10">
+      <h1 className="sr-only">Direct transfer</h1>
       <div className="flex items-start justify-between gap-4">
         <StatusBanner peerLabel={peerLabel} ended={ended} />
         {!ended && (

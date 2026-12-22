@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 /**
  * Which PeerJS signalling server the browser uses. Default: the public PeerJS cloud

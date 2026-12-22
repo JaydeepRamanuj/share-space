@@ -79,6 +79,14 @@ export function NicknameDialog({ initialNickname, remainingMs, onJoin }: Props) 
         showCloseButton={false}
         onEscapeKeyDown={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => {
+          // After joining, put keyboard focus in the message box instead of on <body>.
+          const box = document.querySelector<HTMLElement>("[data-composer-input]");
+          if (box) {
+            e.preventDefault();
+            box.focus();
+          }
+        }}
         className="gap-5 p-8 sm:max-w-md"
       >
         <InvitedBadge remainingMs={remainingMs} />
@@ -96,7 +104,9 @@ export function NicknameDialog({ initialNickname, remainingMs, onJoin }: Props) 
 export function NicknameScreen({ initialNickname, remainingMs, onJoin }: Props) {
   return (
     <div className="flex min-h-dvh flex-col px-6 pt-12 pb-8">
-      <Logo />
+      <header>
+        <Logo />
+      </header>
       <main className="flex flex-1 flex-col justify-center gap-5">
         <InvitedBadge remainingMs={remainingMs} />
         <div className="space-y-2">
@@ -105,7 +115,9 @@ export function NicknameScreen({ initialNickname, remainingMs, onJoin }: Props) 
         </div>
         <NicknameForm initialNickname={initialNickname} onJoin={onJoin} />
       </main>
-      <p className="text-center text-sm text-caption">Everything here is deleted when the timer ends.</p>
+      <footer>
+        <p className="text-center text-sm text-caption">Everything here is deleted when the timer ends.</p>
+      </footer>
     </div>
   );
 }

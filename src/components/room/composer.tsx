@@ -166,6 +166,7 @@ export function DesktopComposer(props: Props) {
           </label>
           <Textarea
             id={id}
+            data-composer-input
             value={c.text}
             onChange={(e) => c.onChange(e.target.value)}
             onKeyDown={onKeyDown}
@@ -326,6 +327,7 @@ export function PhoneComposer(props: Props) {
         </label>
         <Textarea
           id={id}
+          data-composer-input
           value={c.text}
           onChange={(e) => c.onChange(e.target.value)}
           disabled={props.disabled}

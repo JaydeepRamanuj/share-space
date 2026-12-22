@@ -1,7 +1,7 @@
 "use client";
 
 import { Ellipsis, Lock, Share, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Logo, LogoMark } from "@/components/common/logo";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -31,6 +31,12 @@ export function RoomHeader({
   onDelete?: () => void;
 }) {
   const [inviteOpen, setInviteOpen] = useState(false);
+  // The dialog is opened from state, not a Radix trigger, so return focus to the button by hand.
+  const inviteButton = useRef<HTMLButtonElement>(null);
+  const returnFocus = (e: Event) => {
+    e.preventDefault();
+    inviteButton.current?.focus();
+  };
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
   return (
@@ -44,9 +50,10 @@ export function RoomHeader({
           <span aria-hidden className="hidden text-2xl font-light text-border md:inline">
             /
           </span>
-          <span className="truncate text-muted-foreground">
+          {/* The page's h1: the room screen has no other title. */}
+          <h1 className="truncate text-base font-normal text-muted-foreground">
             Room <span className="font-mono">{shortRoomId(roomId)}</span>
-          </span>
+          </h1>
           <span className="hidden items-center gap-1.5 rounded-full border border-brand-border bg-brand-bg px-3 py-1 text-sm text-brand sm:inline-flex">
             <Lock className="size-3.5" aria-hidden />
             Encrypted
@@ -54,7 +61,7 @@ export function RoomHeader({
         </div>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <CountdownBadge remainingMs={remainingMs} />
-          <Button className="h-10 px-4" onClick={() => setInviteOpen(true)}>
+          <Button ref={inviteButton} className="h-10 px-4" onClick={() => setInviteOpen(true)}>
             <Share aria-hidden />
             Invite
           </Button>
@@ -78,7 +85,7 @@ export function RoomHeader({
 
       {isDesktop ? (
         <Dialog open={inviteOpen} onOpenChange={setInviteOpen}>
-          <DialogContent className="sm:max-w-md">
+          <DialogContent className="sm:max-w-md" onCloseAutoFocus={returnFocus}>
             <DialogHeader>
               <DialogTitle>Invite people</DialogTitle>
               <DialogDescription>Scan the code with a phone, or copy the link.</DialogDescription>
@@ -88,7 +95,7 @@ export function RoomHeader({
         </Dialog>
       ) : (
         <Sheet open={inviteOpen} onOpenChange={setInviteOpen}>
-          <SheetContent side="bottom" className="rounded-t-2xl px-4 pb-8">
+          <SheetContent side="bottom" className="rounded-t-2xl px-4 pb-8" onCloseAutoFocus={returnFocus}>
             <SheetHeader className="px-0">
               <SheetTitle>Invite people</SheetTitle>
               <SheetDescription>Scan the code with another phone, or copy the link.</SheetDescription>

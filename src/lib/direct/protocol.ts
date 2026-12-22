@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import { KB, LIMITS, MB } from "@/lib/limits";
 
 /**

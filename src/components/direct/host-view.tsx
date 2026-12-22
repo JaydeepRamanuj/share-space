@@ -56,7 +56,13 @@ export function HostView() {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <main className="flex flex-1 flex-col items-center justify-center px-5 py-10">{children}</main>;
+  return (
+    <main className="flex flex-1 flex-col items-center justify-center px-5 py-10">
+      {/* Busy and error states have no visible title. */}
+      <h1 className="sr-only">Direct transfer</h1>
+      {children}
+    </main>
+  );
 }
 
 function Busy({ label }: { label: string }) {
