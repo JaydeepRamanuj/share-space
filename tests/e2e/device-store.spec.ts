@@ -190,6 +190,16 @@ test("the old localStorage nickname is migrated; clear everything removes it all
   const card = yourRooms(page);
   await card.getByRole("button", { name: "Past rooms (1)" }).click();
   await expect(card.getByRole("list", { name: "Past rooms" }).getByText("Room past…0x")).toBeVisible();
+  // The panel really opens: toBeVisible ignores overflow clipping, so check the panel is tall
+  // enough to show its Clear button (it once stayed a few pixels high).
+  await expect
+    .poll(() =>
+      card.locator('[data-slot="accordion-content"]').evaluate((panel) => {
+        const clear = [...panel.querySelectorAll("button")].find((b) => b.textContent === "Clear");
+        return !!clear && clear.getBoundingClientRect().bottom <= panel.getBoundingClientRect().bottom;
+      }),
+    )
+    .toBe(true);
   expect((await storedRoom(page, "pastroom0000000000000x"))?.key).toBeNull();
   await card.getByRole("button", { name: "Clear", exact: true }).click();
   await expect(card.getByRole("button", { name: /Past rooms/ })).toHaveCount(0);
