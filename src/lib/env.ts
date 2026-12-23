@@ -36,6 +36,9 @@ const schema = z
     ROOM_MAX_MINUTES: positiveInt.max(DURATION.maxMinutesCeiling).optional(),
     /** Extra ICE servers (TURN) as a JSON array; validated by `src/lib/server/ice.ts`. */
     ICE_SERVERS_JSON: z.string().optional(),
+    /** Cloudflare TURN key (D-058): `/api/ice` mints short-lived TURN credentials with it. Both or neither. */
+    CLOUDFLARE_TURN_KEY_ID: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, "letters, digits, _ or - only").optional(),
+    CLOUDFLARE_TURN_API_TOKEN: z.string().min(1).optional(),
     /** PeerJS signalling server, e.g. `https://peer.example.com/`. Default: the public PeerJS cloud. */
     PEER_SERVER_URL: z.url({ protocol: /^https?$/ }).optional(),
 
@@ -51,6 +54,9 @@ const schema = z
     VERCEL_ENV: z.string().optional(),
   })
   .superRefine((env, ctx) => {
+    if (Boolean(env.CLOUDFLARE_TURN_KEY_ID) !== Boolean(env.CLOUDFLARE_TURN_API_TOKEN)) {
+      ctx.addIssue({ code: "custom", message: "Set both CLOUDFLARE_TURN_KEY_ID and CLOUDFLARE_TURN_API_TOKEN, or neither" });
+    }
     if (env.STORAGE_DRIVER === "upstash" && (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN)) {
       ctx.addIssue({
         code: "custom",
