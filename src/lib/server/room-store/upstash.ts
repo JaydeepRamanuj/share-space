@@ -110,6 +110,21 @@ redis.call("PEXPIREAT", KEYS[2], ARGV[3])
 return {1, n - 1}
 `;
 
+/**
+ * HGETALL result → field map, or null for a missing key. With `automaticDeserialization: false`
+ * the SDK skips its own reply shaping and returns Redis's flat `[field, value, …]` array, so
+ * both that and the object form are accepted. Values stay strings.
+ */
+export function hashToRecord(raw: unknown): Record<string, string> | null {
+  const out: Record<string, string> = {};
+  if (Array.isArray(raw)) {
+    for (let i = 0; i + 1 < raw.length; i += 2) out[String(raw[i])] = String(raw[i + 1]);
+  } else if (raw && typeof raw === "object") {
+    for (const [k, v] of Object.entries(raw)) out[k] = String(v);
+  }
+  return Object.keys(out).length === 0 ? null : out;
+}
+
 function parseItem(raw: unknown, index: number): StoredItem {
   const j = (typeof raw === "string" ? JSON.parse(raw) : raw) as ItemJson;
   return { ...itemJson(j), index };
@@ -210,8 +225,8 @@ export class UpstashRoomStore implements RoomStore {
   }
 
   async getRoom(id: string): Promise<RoomRecord | null> {
-    const h = await this.redis.hgetall<Record<string, string | number>>(roomKey(id));
-    if (!h || Object.keys(h).length === 0) return null;
+    const h = hashToRecord(await this.redis.hgetall(roomKey(id)));
+    if (!h) return null;
     return {
       id,
       createdAt: Number(h.createdAt),
