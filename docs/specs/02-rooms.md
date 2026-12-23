@@ -13,7 +13,7 @@
 7. **Expiry**: a countdown in the header. Under 2 minutes it turns amber. At zero the page shows "This room has expired" with a link home; the API returns 410.
 8. **Owner delete**: see [06-cleanup](./06-cleanup.md).
 
-Join box on home: accepts a full room link. If the pasted link has no `#key`, show "This link is missing its key. Ask for the full link." Never send the pasted text to the server.
+Join box on home: accepts a full room link. If the pasted link has no `#key`, show "This link is missing its key. Ask for the full link." Never send the pasted text to the server. A scan button next to it reads the invite QR code with the camera, decoded on the device, and joins the same way (D-056).
 
 ## Room creation details
 
