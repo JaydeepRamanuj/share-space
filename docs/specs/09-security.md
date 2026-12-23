@@ -40,7 +40,7 @@ Over limit → 429 with `Retry-After`; UI shows "Slow down a little" toast.
   (adjust Cloudinary/PeerJS hosts to the ones actually used; Next.js nonce via `src/proxy.ts`, built by `src/lib/csp.ts`). Implemented in phase 5; phase 7 adds the PeerJS signalling server's origins from `PEER_SERVER_URL` (default `https://0.peerjs.com` + `wss://0.peerjs.com`, D-033). `worker-src 'self' blob:` is added. Every page renders per request so the nonce applies (D-028). Development adds `'unsafe-eval'`.
 - `Referrer-Policy: no-referrer`
 - `X-Content-Type-Options: nosniff`
-- `Permissions-Policy: camera=(), microphone=(), geolocation=()`
+- `Permissions-Policy: camera=(self), microphone=(), geolocation=()`
 - `X-Frame-Options: DENY` (for old browsers; `frame-ancestors` covers the rest)
 - `Strict-Transport-Security` (Vercel default on production domains)
 - API responses: `Cache-Control: no-store`

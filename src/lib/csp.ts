@@ -37,6 +37,6 @@ export function buildCsp(nonce: string, opts: { dev?: boolean; peerSources?: rea
 export const SECURITY_HEADERS: ReadonlyArray<{ key: string; value: string }> = [
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "X-Content-Type-Options", value: "nosniff" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  { key: "Permissions-Policy", value: "camera=(self), microphone=(), geolocation=()" },
   { key: "X-Frame-Options", value: "DENY" },
 ];
