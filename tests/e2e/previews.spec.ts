@@ -234,7 +234,7 @@ test("pages send a nonce CSP and the security headers", async ({ page, request }
   expect(csp).toContain("object-src 'none'");
   expect(res.headers()["referrer-policy"]).toBe("no-referrer");
   expect(res.headers()["x-content-type-options"]).toBe("nosniff");
-  expect(res.headers()["permissions-policy"]).toBe("camera=(), microphone=(), geolocation=()");
+  expect(res.headers()["permissions-policy"]).toBe("camera=(self), microphone=(), geolocation=()");
   // A fresh nonce per request.
   const again = (await request.get("/")).headers()["content-security-policy"];
   expect(again).not.toBe(csp);
