@@ -48,7 +48,7 @@ Either device can be either role; the UI copy assumes phone/computer because tha
 ## ICE servers
 
 - Default: public Google STUN (`stun:stun.l.google.com:19302`).
-- `GET /api/ice` returns `{ iceServers, peer }`: the default STUN plus the servers in `ICE_SERVERS_JSON` (zod-validated), and the signalling server config. Client fetches it before creating the peer. No TURN secrets in the client bundle. Rate limited 30/min per IP. Short-lived TURN credentials are not built yet (D-036).
+- `GET /api/ice` returns `{ iceServers, peer }`: the default STUN plus the servers in `ICE_SERVERS_JSON` (zod-validated), and the signalling server config. Client fetches it before creating the peer. No TURN secrets in the client bundle. Rate limited 30/min per IP. With `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_API_TOKEN` set, it also returns Cloudflare TURN credentials that expire after 1 hour, minted per request; if Cloudflare fails it returns STUN only (D-058).
 - If the connection doesn't reach `connected` within 15 s, show: "Couldn't connect directly. Your network may block peer-to-peer connections." and log (console only) the ICE candidate types seen, to diagnose the TURN need.
 
 ## Security notes

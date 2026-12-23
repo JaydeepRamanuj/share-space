@@ -15,7 +15,8 @@ import {
 import { SAS_ALPHABET, sdpFingerprints, securityCode } from "@/lib/direct/sas";
 import { TransferSession, type DirectChannel, type Transfer } from "@/lib/direct/transfer-session";
 import { ConfigError, resetEnvCache } from "@/lib/env";
-import { iceServersFromEnv, DEFAULT_STUN } from "@/lib/server/ice";
+import { cloudflareTurnServers, iceConfig, iceServersFromEnv, DEFAULT_STUN, TURN_TTL_SECONDS } from "@/lib/server/ice";
+import { parseEnv } from "@/lib/env";
 import { setRoomStoreForTests } from "@/lib/server/room-store";
 import { MemoryRoomStore } from "@/lib/server/room-store/memory";
 
@@ -312,6 +313,74 @@ describe("ICE config and CSP", () => {
     let last = res;
     for (let i = 0; i < 30; i++) last = await call();
     expect(last.status).toBe(429);
+  });
+
+  describe("Cloudflare TURN (D-058)", () => {
+    const env = parseEnv({ CLOUDFLARE_TURN_KEY_ID: "key_1", CLOUDFLARE_TURN_API_TOKEN: "TOKEN" });
+    const answer = {
+      iceServers: [
+        { urls: ["stun:stun.cloudflare.com:3478", "stun:stun.cloudflare.com:53"] },
+        {
+          urls: [
+            "turn:turn.cloudflare.com:3478?transport=udp",
+            "turn:turn.cloudflare.com:53?transport=udp",
+            "turns:turn.cloudflare.com:443?transport=tcp",
+          ],
+          username: "short-user",
+          credential: "short-cred",
+        },
+      ],
+    };
+
+    it("mints short-lived credentials, drops port 53, keeps the token server-side", async () => {
+      const fetchImpl = vi.fn(async () => Response.json(answer));
+      const servers = await cloudflareTurnServers(env, fetchImpl as unknown as typeof fetch);
+      expect(servers).toEqual([
+        { urls: ["stun:stun.cloudflare.com:3478"] },
+        {
+          urls: ["turn:turn.cloudflare.com:3478?transport=udp", "turns:turn.cloudflare.com:443?transport=tcp"],
+          username: "short-user",
+          credential: "short-cred",
+        },
+      ]);
+      const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe("https://rtc.live.cloudflare.com/v1/turn/keys/key_1/credentials/generate-ice-servers");
+      expect(init.method).toBe("POST");
+      expect((init.headers as Record<string, string>).Authorization).toBe("Bearer TOKEN");
+      expect(JSON.parse(String(init.body))).toEqual({ ttl: TURN_TTL_SECONDS });
+      expect(JSON.stringify(servers)).not.toContain("TOKEN");
+    });
+
+    it("accepts the older single-object answer", async () => {
+      const one = { iceServers: { urls: "turn:turn.cloudflare.com:3478", username: "u", credential: "c" } };
+      const servers = await cloudflareTurnServers(env, (async () => Response.json(one)) as unknown as typeof fetch);
+      expect(servers).toEqual([{ urls: ["turn:turn.cloudflare.com:3478"], username: "u", credential: "c" }]);
+    });
+
+    it("falls back to STUN only when Cloudflare fails, without logging secrets", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const failing = [
+        async () => new Response("no", { status: 401 }),
+        async () => Response.json({ nope: true }),
+        async () => {
+          throw new Error("network");
+        },
+      ];
+      for (const f of failing) {
+        const cfg = await iceConfig(env, f as unknown as typeof fetch);
+        expect(cfg.iceServers).toEqual([DEFAULT_STUN]);
+      }
+      expect(JSON.stringify(warn.mock.calls)).not.toContain("TOKEN");
+      warn.mockRestore();
+    });
+
+    it("is off without the key, and the env needs both variables", async () => {
+      const fetchImpl = vi.fn();
+      expect(await cloudflareTurnServers(parseEnv({}), fetchImpl as unknown as typeof fetch)).toEqual([]);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(() => parseEnv({ CLOUDFLARE_TURN_KEY_ID: "key_1" })).toThrow(ConfigError);
+      expect(() => parseEnv({ CLOUDFLARE_TURN_API_TOKEN: "TOKEN" })).toThrow(ConfigError);
+    });
   });
 
   it("puts the signalling server's origins in connect-src", () => {

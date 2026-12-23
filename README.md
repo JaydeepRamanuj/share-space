@@ -97,6 +97,7 @@ No upload preset or other configuration is needed: uploads are signed by the ser
    | `ROOM_MAX_MINUTES` | `120` | Longest room a user can create (max 1440) |
    | `RATE_LIMIT_ROOM_CREATE` | `5` | Rooms per IP per 10 minutes |
    | `PEER_SERVER_URL` | `https://0.peerjs.com/` | Your own PeerJS server, e.g. `https://peer.example.com/`. It is added to the CSP automatically |
+   | `CLOUDFLARE_TURN_KEY_ID`, `CLOUDFLARE_TURN_API_TOKEN` | none | Cloudflare TURN key (dashboard → Realtime → TURN Server → Create). `/api/ice` mints 1-hour TURN credentials with it so direct transfer works on mobile data and strict Wi-Fi. Set both or neither |
    | `ICE_SERVERS_JSON` | none | Extra STUN/TURN servers, added to Google's public STUN. A JSON array: `[{"urls":"turn:turn.example.com:3478","username":"u","credential":"p"}]`. Needed only if phones on mobile data can't connect directly |
 
    Never set `E2E_LOCAL_DRIVERS` or `DEV_ALLOW_SHORT_ROOMS` in production. (`E2E_LOCAL_DRIVERS` is refused on Vercel; short rooms are ignored on the production environment.)
@@ -113,7 +114,7 @@ Run these once on the production URL (a phone and a computer):
 - [ ] Cloudinary → **Media Library** → `drop/<roomId>/` holds raw files that don't open as images or documents (they are encrypted).
 - [ ] Remove the part after `#` from the room link and open it in a private window → "This link is missing its key".
 - [ ] Create a 5-minute room with a file, wait for it to expire → the room shows "This room has expired"; QStash → **Logs** shows a delivered call to `/api/cleanup`; the file is gone from Cloudinary.
-- [ ] Phone on mobile data, computer on Wi-Fi: phone `Direct transfer → Show a PIN`, computer `Enter a PIN` → they connect and a file transfers. If it fails with "Couldn't connect directly", a TURN relay is needed (`ICE_SERVERS_JSON`).
+- [ ] Phone on mobile data, computer on Wi-Fi: phone `Direct transfer → Show a PIN`, computer `Enter a PIN` → they connect and a file transfers. If it fails with "Couldn't connect directly", check that the Cloudflare TURN variables are set.
 - [ ] `curl -sI https://<your-domain>/` shows `content-security-policy`, `referrer-policy: no-referrer`, `x-content-type-options: nosniff`, `x-frame-options: DENY`, `permissions-policy` and `strict-transport-security`.
 
 ## Privacy rules for contributors
