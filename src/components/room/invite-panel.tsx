@@ -15,7 +15,7 @@ export function InviteContent({ link, roomId }: { link: string; roomId: string }
   })();
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       <div className="mx-auto rounded-xl border bg-white p-3">
         <QRCodeSVG
           value={link}
@@ -28,10 +28,10 @@ export function InviteContent({ link, roomId }: { link: string; roomId: string }
       </div>
       <div className="flex gap-2">
         <p
-          className="flex h-11 min-w-0 flex-1 items-center truncate rounded-lg bg-muted px-3 font-mono text-sm text-muted-foreground"
+          className="flex h-11 min-w-0 flex-1 items-center rounded-lg bg-muted px-3 font-mono text-sm text-muted-foreground"
           aria-label="Room link (shortened)"
         >
-          {display}
+          <span className="truncate">{display}</span>
         </p>
         <CopyLinkButton link={link} />
       </div>
