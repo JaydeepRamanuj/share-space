@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { avatarForMeta, avatarSchema, initialsAvatar } from "@/lib/avatar";
 import {
   clearEverything,
+  updateSettings,
   clearPastRooms,
   DB_NAME,
   dropOwnerToken,
@@ -237,5 +238,12 @@ describe("avatar", () => {
     expect(parsed.success && parsed.data.avatar).toBeUndefined();
     const ok = itemMetaSchema.parse({ nickname: "Mia", type: "text", avatar: { kind: "emoji", value: "🦊", color: "teal" } });
     expect(ok.avatar).toEqual({ kind: "emoji", value: "🦊", color: "teal" });
+  });
+});
+
+describe("settings saved at the same time", () => {
+  it("keeps both changes", async () => {
+    await Promise.all([updateSettings({ directLocalOnly: true }), updateSettings({ installPromptDismissedAt: 5 })]);
+    expect(await getSettings()).toMatchObject({ directLocalOnly: true, installPromptDismissedAt: 5 });
   });
 });

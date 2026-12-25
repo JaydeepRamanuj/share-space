@@ -173,8 +173,17 @@ async function putSettings(next: Settings) {
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
-  const next = { ...(await getSettings()), ...patch };
-  await putSettings(next);
+  const b = await backend();
+  let next: Settings;
+  if (b.kind === "memory") {
+    next = b.mem.settings = { ...DEFAULT_SETTINGS, ...b.mem.settings, ...patch };
+  } else {
+    // One transaction: two changes at once must not overwrite each other.
+    const tx = b.db.transaction("settings", "readwrite");
+    next = { ...DEFAULT_SETTINGS, ...(await tx.store.get(SETTINGS_KEY)), ...patch };
+    await tx.store.put(next, SETTINGS_KEY);
+    await tx.done;
+  }
   notify();
   return next;
 }

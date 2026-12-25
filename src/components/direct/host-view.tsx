@@ -33,7 +33,7 @@ export function HostView() {
       return (
         <PinScreen
           pin={state.phase === "pin" ? state : null}
-          localOnly={localOnly}
+          localOnly={loaded ? localOnly : null}
           onLocalOnly={(on) => {
             setAllowInternet(false);
             void updateSettings({ directLocalOnly: on });
@@ -122,7 +122,8 @@ function PinScreen({
 }: {
   /** Null while a PIN is being made. */
   pin: { pin: string; expiresAt: number; notice?: string } | null;
-  localOnly: boolean;
+  /** Null until the stored choice is loaded. */
+  localOnly: boolean | null;
   onLocalOnly: (on: boolean) => void;
 }) {
   return (
@@ -176,7 +177,7 @@ function PinCountdown({ pin, expiresAt }: { pin: string; expiresAt: number }) {
 }
 
 /** Refuse any connection that isn't on this network (docs/specs/13-local-transfer.md §13.2). */
-function LocalOnlySwitch({ checked, onChange }: { checked: boolean; onChange: (on: boolean) => void }) {
+function LocalOnlySwitch({ checked, onChange }: { checked: boolean | null; onChange: (on: boolean) => void }) {
   const id = useId();
   return (
     <div className="flex w-full items-start justify-between gap-4">
@@ -186,7 +187,14 @@ function LocalOnlySwitch({ checked, onChange }: { checked: boolean; onChange: (o
           Only connect to devices on your local network. Changing this makes a new PIN.
         </p>
       </div>
-      <Switch id={id} aria-describedby={`${id}-hint`} checked={checked} onCheckedChange={onChange} className="mt-0.5" />
+      <Switch
+        id={id}
+        aria-describedby={`${id}-hint`}
+        disabled={checked === null}
+        checked={checked ?? false}
+        onCheckedChange={onChange}
+        className="mt-0.5"
+      />
     </div>
   );
 }

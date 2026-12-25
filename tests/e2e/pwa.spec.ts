@@ -3,10 +3,17 @@ import { devices, expect, test, type Page } from "@playwright/test";
 /** Phase 15: installable app (docs/specs/12-v2-improvements.md §Phase 15). Runs on the production build. */
 
 async function waitForControl(page: Page) {
-  await page.waitForFunction(async () => {
-    const reg = await navigator.serviceWorker.getRegistration();
-    return !!reg?.active && !!navigator.serviceWorker.controller;
-  }, undefined, { timeout: 30_000 });
+  // expect.poll awaits each check; waitForFunction could return before the async one had settled.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async () => {
+          const reg = await navigator.serviceWorker.getRegistration();
+          return !!reg?.active && !!navigator.serviceWorker.controller;
+        }),
+      { timeout: 30_000 },
+    )
+    .toBe(true);
 }
 
 test("the manifest is served and installable", async ({ request }) => {
@@ -114,6 +121,25 @@ test.describe("iOS Safari", () => {
     const banner = page.getByRole("region", { name: "Install share-space" });
     await expect(banner).toContainText("Add to Home Screen");
     await banner.getByRole("button", { name: "Dismiss" }).click();
+    // The choice is saved asynchronously: reloading before that would test nothing.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            new Promise((resolve, reject) => {
+              const open = indexedDB.open("share-space");
+              open.onerror = () => reject(open.error);
+              open.onsuccess = () => {
+                const get = open.result.transaction("settings").objectStore("settings").get("settings");
+                get.onsuccess = () => {
+                  open.result.close();
+                  resolve(get.result?.installPromptDismissedAt ?? null);
+                };
+              };
+            }),
+        ),
+      )
+      .not.toBeNull();
     await page.reload();
     await page.waitForLoadState("networkidle");
     await expect(banner).toBeHidden();
