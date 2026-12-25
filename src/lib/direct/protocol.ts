@@ -1,5 +1,6 @@
 import { z } from "@/lib/zod";
 import { KB, LIMITS, MB } from "@/lib/limits";
+import { CONNECTION_PATHS } from "./path";
 
 /**
  * Direct transfer wire protocol (docs/specs/07-direct-transfer.md). JSON control messages
@@ -17,14 +18,24 @@ export const DIRECT = {
   chunkBytes: 16 * KB,
   /** Text up to this size travels inside the offer; longer text is sent as chunks. */
   inlineTextBytes: 64 * KB,
+  /** Over the internet only: on a local path files have no size limit (D-059). */
   maxFileBytes: LIMITS.maxFileBytes,
   maxTextBytes: LIMITS.maxTextPlaintextBytes,
+  /** Files are read, hashed, stored and acknowledged in pieces of this size (spec 13 §13.4). */
+  segmentBytes: 4 * MB,
+  /** The sender keeps at most this much that the receiver hasn't stored yet. */
+  windowBytes: 16 * MB,
+  /** Received files stay in memory up to this total per session, then go to disk. */
+  memoryBytes: 50 * MB,
+  /** "Same Wi-Fi only": how long the path may stay unknown before the connection is refused. */
+  localPathTimeoutMs: 5_000,
   bufferedLowThreshold: 1 * MB,
   bufferedHighWater: 4 * MB,
 } as const;
 
 const PEER_PREFIX = "share-space-";
-const PEER_SUFFIX = "-v1";
+/** Bump when old and new pages can't talk to each other: they then never connect (spec 13 §13.5). */
+const PEER_SUFFIX = "-v2";
 
 /** Crypto-random 6-digit PIN, 100000–999999 (no modulo bias). */
 export function generatePin(random: (bytes: Uint32Array) => Uint32Array = (b) => crypto.getRandomValues(b)): string {
@@ -61,7 +72,8 @@ const fileOffer = z
     kind: z.literal("file"),
     name: z.string().min(1).max(255),
     mime: z.string().max(255).optional(),
-    size: z.number().int().min(0).max(DIRECT.maxFileBytes),
+    /** No limit here: the session refuses more than 10 MB unless the path is local. */
+    size: z.number().int().min(0),
   })
   .strict();
 
@@ -86,8 +98,18 @@ export const controlSchema = z.union([
   offerSchema,
   z.object({ t: z.literal("done"), id: transferId, sha256: sha256Hex }).strict(),
   z.object({ t: z.literal("cancel"), id: transferId }).strict(),
-  z.object({ t: z.literal("bye") }).strict(),
+  /** Receiver: `bytes` of this transfer are stored so far. */
+  z.object({ t: z.literal("ack"), id: transferId, bytes: z.number().int().min(0) }).strict(),
+  /** Receiver: everything arrived and the checksum matched. */
+  z.object({ t: z.literal("received"), id: transferId }).strict(),
+  /** Receiver: can't take (the rest of) this transfer. */
+  z.object({ t: z.literal("reject"), id: transferId, reason: z.enum(["size", "space", "storage", "corrupt"]) }).strict(),
+  /** Which way the connection runs, as this device sees it (guest) or combined (host). */
+  z.object({ t: z.literal("path"), path: z.enum(CONNECTION_PATHS).nullable() }).strict(),
+  z.object({ t: z.literal("bye"), reason: z.literal("not-local").optional() }).strict(),
 ]);
+
+export type RejectReason = Extract<z.infer<typeof controlSchema>, { t: "reject" }>["reason"];
 
 export type Offer = z.infer<typeof offerSchema>;
 export type ControlMessage = z.infer<typeof controlSchema>;
@@ -115,6 +137,19 @@ export function newTransferId(): string {
 }
 
 export async function sha256HexOf(data: ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return Array.from(await sha256Of(data), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export async function sha256Of(data: ArrayBuffer | Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+}
+
+/**
+ * The checksum in `done`: SHA-256 over the segments' SHA-256 digests, in order. WebCrypto
+ * can't hash a stream, and a file can be too big to hold in memory (spec 13 §13.4).
+ */
+export function checksumOf(segmentDigests: readonly Uint8Array[]): Promise<string> {
+  const all = new Uint8Array(segmentDigests.length * 32);
+  segmentDigests.forEach((d, i) => all.set(d, i * 32));
+  return sha256HexOf(all);
 }

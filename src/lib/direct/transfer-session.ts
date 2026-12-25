@@ -1,9 +1,22 @@
 import { chunks, Reassembler } from "./chunker";
-import { DIRECT, newTransferId, parseControl, sha256HexOf, type ControlMessage, type Offer } from "./protocol";
+import type { ConnectionPath } from "./path";
+import {
+  checksumOf,
+  DIRECT,
+  newTransferId,
+  parseControl,
+  sha256Of,
+  type ControlMessage,
+  type Offer,
+  type RejectReason,
+} from "./protocol";
+import { openMemorySink, storageReason, type FileSink, type OpenSink } from "./received-files";
 
 /**
  * Sends and receives files and text over an approved direct connection
  * (docs/specs/07-direct-transfer.md). One transfer at a time per direction; the rest queue.
+ * Files are read, hashed, stored and acknowledged in 4 MB segments, so neither side holds a
+ * whole file in memory (docs/specs/13-local-transfer.md §13.4).
  * Knows nothing about PeerJS: it talks to a `DirectChannel`, so it can be tested in memory.
  */
 
@@ -37,14 +50,47 @@ export type Transfer = {
   createdAt: number;
 };
 
-type Outgoing = { transfer: Transfer; file?: File; text?: string };
+type Outgoing = {
+  transfer: Transfer;
+  file?: File;
+  text?: string;
+  /** What the receiver reported so far. */
+  acked: number;
+  received: boolean;
+  rejected: RejectReason | null;
+};
 
-type Incoming = { transfer: Transfer; reassembler: Reassembler };
+type Incoming = {
+  transfer: Transfer;
+  received: number;
+  segment: Reassembler | null;
+  digests: Uint8Array[];
+  sink: FileSink | null;
+  /** Opening, writing and finishing, strictly in order. */
+  work: Promise<void>;
+  failed: boolean;
+};
 
 export type SessionEvents = {
   onChange: (transfers: readonly Transfer[]) => void;
-  onBye?: () => void;
+  onBye?: (reason?: "not-local") => void;
+  onPath?: (path: ConnectionPath | null) => void;
 };
+
+/** Shown on the sender when the other device refuses a transfer. */
+const REJECTED: Record<RejectReason, string> = {
+  size: "Over 10 MB. Bigger files need both devices on the same Wi-Fi",
+  space: "The other device doesn't have enough free space",
+  storage: "The other device couldn't store it",
+  corrupt: "Check failed: the data was corrupted",
+};
+
+const FAILED_HERE: Record<"space" | "storage", string> = {
+  space: "Not enough free space on this device",
+  storage: "Couldn't store it on this device",
+};
+
+const CLOSED = { status: "failed", error: "Connection closed" } as const;
 
 const PROGRESS_EMIT_MS = 100;
 
@@ -56,10 +102,15 @@ export class TransferSession {
   private incoming: Incoming | null = null;
   private closed = false;
   private lastEmit = 0;
+  /** Wakes the send loop while it waits for the receiver. */
+  private wakeSender: (() => void) | null = null;
+  /** True while the connection is local: no size limits (D-059). Set by the connection layer. */
+  unlimited = false;
 
   constructor(
     private readonly channel: DirectChannel,
     private readonly events: SessionEvents,
+    private readonly openSink: OpenSink = openMemorySink,
   ) {}
 
   get list(): readonly Transfer[] {
@@ -68,7 +119,9 @@ export class TransferSession {
 
   /** Queue a file. Returns an error message instead when it can't be sent. */
   sendFile(file: File): string | null {
-    if (file.size > DIRECT.maxFileBytes) return `${file.name} is over the 10 MB limit.`;
+    if (!this.unlimited && file.size > DIRECT.maxFileBytes) {
+      return `${file.name} is over 10 MB. To send bigger files, put both devices on the same Wi-Fi.`;
+    }
     const transfer = this.add({
       direction: "out",
       kind: "file",
@@ -77,7 +130,7 @@ export class TransferSession {
       size: file.size,
       blob: file,
     });
-    this.queue.push({ transfer, file });
+    this.queue.push({ transfer, file, acked: 0, received: false, rejected: null });
     void this.pump();
     return null;
   }
@@ -85,9 +138,13 @@ export class TransferSession {
   sendText(text: string): string | null {
     const size = new TextEncoder().encode(text).byteLength;
     if (size === 0) return "Type something to send.";
-    if (size > DIRECT.maxTextBytes) return "That text is too long to send (500 KB max).";
+    if (size > DIRECT.maxTextBytes) {
+      // Too long to show as text; without a size limit it goes as a file.
+      if (this.unlimited) return this.sendFile(new File([text], "text.txt", { type: "text/plain" }));
+      return "That text is too long to send (500 KB max).";
+    }
     const transfer = this.add({ direction: "out", kind: "text", name: "Text", size, text });
-    this.queue.push({ transfer, text });
+    this.queue.push({ transfer, text, acked: 0, received: false, rejected: null });
     void this.pump();
     return null;
   }
@@ -100,7 +157,10 @@ export class TransferSession {
       this.update(id, { status: "cancelled" });
       return;
     }
-    if (this.sending?.transfer.id === id) this.cancelled.add(id);
+    if (this.sending?.transfer.id === id) {
+      this.cancelled.add(id);
+      this.wakeSender?.();
+    }
   }
 
   /** Feed one message from the channel. */
@@ -108,25 +168,23 @@ export class TransferSession {
     if (this.closed) return;
     if (typeof data === "string") {
       const msg = parseControl(data);
-      if (msg) void this.onControl(msg);
+      if (msg) this.onControl(msg);
       return;
     }
     if (data instanceof ArrayBuffer || data instanceof Uint8Array) this.onChunk(data);
     // Anything else (e.g. Blob from a misbehaving peer) is ignored.
   }
 
-  /** The channel closed: anything unfinished fails. */
+  /** The channel closed: anything unfinished fails, except what has fully arrived. */
   close(): void {
     if (this.closed) return;
     this.closed = true;
     for (const t of this.transfers) {
-      if (t.status === "queued" || t.status === "sending" || t.status === "receiving") {
-        t.status = "failed";
-        t.error = "Connection closed";
-      }
+      if (t.status === "queued" || t.status === "sending") this.update(t.id, CLOSED);
     }
     this.queue = [];
-    this.incoming = null;
+    if (this.incoming) this.dropIncoming(this.incoming, CLOSED);
+    this.wakeSender?.();
     this.emit(true);
   }
 
@@ -148,50 +206,81 @@ export class TransferSession {
     void this.pump();
   }
 
-  private async sendOne({ transfer, file, text }: Outgoing): Promise<void> {
-    const id = transfer.id;
+  private async sendOne(out: Outgoing): Promise<void> {
+    const { transfer, file, text } = out;
+    const { id, size } = transfer;
     this.update(id, { status: "sending" });
 
-    if (transfer.kind === "text" && text !== undefined && transfer.size <= DIRECT.inlineTextBytes) {
-      this.sendControl({ t: "offer", id, kind: "text", size: transfer.size, text });
-      this.update(id, { status: "done", bytes: transfer.size });
+    if (transfer.kind === "text" && text !== undefined && size <= DIRECT.inlineTextBytes) {
+      this.sendControl({ t: "offer", id, kind: "text", size, text });
+      this.update(id, { status: "done", bytes: size });
       return;
     }
 
-    const bytes: Uint8Array<ArrayBuffer> =
-      transfer.kind === "text"
-        ? new TextEncoder().encode(text ?? "")
-        : new Uint8Array(await (file as File).arrayBuffer());
-    if (bytes.byteLength !== transfer.size) {
-      // The file changed on disk after it was picked.
-      this.update(id, { status: "failed", error: "The file changed while sending" });
-      return;
-    }
-    const sha256 = await sha256HexOf(bytes);
-    if (this.closed) return;
-
+    const source: Blob = file ?? new Blob([text ?? ""]);
     const offer: Offer =
       transfer.kind === "text"
-        ? { t: "offer", id, kind: "text", size: transfer.size }
-        : { t: "offer", id, kind: "file", name: transfer.name, mime: transfer.mime, size: transfer.size };
+        ? { t: "offer", id, kind: "text", size }
+        : { t: "offer", id, kind: "file", name: transfer.name, mime: transfer.mime, size };
     this.sendControl(offer);
 
+    const digests: Uint8Array[] = [];
     let sent = 0;
-    for (const chunk of chunks(bytes)) {
+    while (sent < size) {
+      const end = Math.min(sent + DIRECT.segmentBytes, size);
+      let segment: Uint8Array<ArrayBuffer> | null = null;
+      try {
+        segment = new Uint8Array(await source.slice(sent, end).arrayBuffer());
+      } catch {
+        // handled below: the file was moved, deleted or changed after it was picked
+      }
       if (this.closed) return;
-      if (this.cancelled.has(id)) {
+      if (segment?.byteLength !== end - sent) {
         this.sendControl({ t: "cancel", id });
-        this.update(id, { status: "cancelled" });
+        this.update(id, { status: "failed", error: "Couldn't read the file. Did it change or move?" });
         return;
       }
-      if (this.channel.bufferedAmount() > DIRECT.bufferedHighWater) await this.channel.waitForDrain();
-      if (this.closed) return;
-      this.channel.send(chunk);
-      sent += chunk.byteLength;
-      this.update(id, { bytes: sent }, false);
+      const digest = sha256Of(segment);
+      for (const chunk of chunks(segment)) {
+        await this.waitForReceiver(out, () => sent + chunk.byteLength - out.acked <= DIRECT.windowBytes);
+        if (this.channel.bufferedAmount() > DIRECT.bufferedHighWater) await this.channel.waitForDrain();
+        if (this.stopSending(out)) return;
+        this.channel.send(chunk);
+        sent += chunk.byteLength;
+        this.update(id, { bytes: sent }, false);
+      }
+      digests.push(await digest);
     }
+    const sha256 = await checksumOf(digests);
+    if (this.stopSending(out)) return;
     this.sendControl({ t: "done", id, sha256 });
-    this.update(id, { status: "done", bytes: transfer.size });
+    // Too late to cancel now: the receiver has everything.
+    await this.waitForReceiver(out, () => out.received, false);
+    if (this.closed) return;
+    if (out.rejected) this.update(id, { status: "failed", error: REJECTED[out.rejected] });
+    else this.update(id, { status: "done", bytes: size });
+  }
+
+  /** Waits until `ready`, or until sending has to stop (closed, refused, cancelled). */
+  private async waitForReceiver(out: Outgoing, ready: () => boolean, cancellable = true): Promise<void> {
+    while (!ready() && !this.closed && !out.rejected && !(cancellable && this.cancelled.has(out.transfer.id))) {
+      await new Promise<void>((resolve) => (this.wakeSender = resolve));
+      this.wakeSender = null;
+    }
+  }
+
+  private stopSending({ transfer: { id }, rejected }: Outgoing): boolean {
+    if (this.closed) return true;
+    if (rejected) {
+      this.update(id, { status: "failed", error: REJECTED[rejected] });
+      return true;
+    }
+    if (this.cancelled.has(id)) {
+      this.sendControl({ t: "cancel", id });
+      this.update(id, { status: "cancelled" });
+      return true;
+    }
+    return false;
   }
 
   private sendControl(msg: ControlMessage): void {
@@ -200,39 +289,37 @@ export class TransferSession {
 
   // ---- incoming ----
 
-  private async onControl(msg: ControlMessage): Promise<void> {
+  private onControl(msg: ControlMessage): void {
     switch (msg.t) {
       case "offer":
         return this.onOffer(msg);
       case "done": {
         const cur = this.incoming;
         if (!cur || cur.transfer.id !== msg.id) return;
+        // From here on nothing more is needed from the sender, so closing doesn't stop it.
         this.incoming = null;
-        const t = cur.transfer;
-        if (!cur.reassembler.complete) {
-          this.update(t.id, { status: "failed", error: "Some data went missing" });
-          return;
-        }
-        const actual = await sha256HexOf(cur.reassembler.buffer);
-        if (actual !== msg.sha256) {
-          this.update(t.id, { status: "failed", error: "Check failed: the data was corrupted" });
-          return;
-        }
-        if (t.kind === "text") {
-          this.update(t.id, { status: "done", text: new TextDecoder().decode(cur.reassembler.buffer) });
-        } else {
-          this.update(t.id, { status: "done", blob: new Blob([cur.reassembler.buffer], { type: safeMime(t.mime) }) });
-        }
+        cur.work = cur.work.then(() => this.finish(cur, msg.sha256)).catch((e) => this.storeFailed(cur, e));
         return;
       }
       case "cancel":
-        if (this.incoming?.transfer.id === msg.id) {
-          this.update(msg.id, { status: "cancelled" });
-          this.incoming = null;
-        }
+        if (this.incoming?.transfer.id === msg.id) this.dropIncoming(this.incoming, { status: "cancelled" });
+        return;
+      case "ack":
+      case "received":
+      case "reject": {
+        const out = this.sending;
+        if (out?.transfer.id !== msg.id) return;
+        if (msg.t === "ack") out.acked = Math.max(out.acked, Math.min(msg.bytes, out.transfer.size));
+        else if (msg.t === "received") out.received = true;
+        else out.rejected = msg.reason;
+        this.wakeSender?.();
+        return;
+      }
+      case "path":
+        this.events.onPath?.(msg.path);
         return;
       case "bye":
-        this.events.onBye?.();
+        this.events.onBye?.(msg.reason);
         return;
       case "approved":
         return; // handled by the connection layer before the session exists
@@ -241,10 +328,11 @@ export class TransferSession {
 
   private onOffer(offer: Offer): void {
     if (this.transfers.some((t) => t.id === offer.id)) return; // replayed id
-    if (this.incoming) {
-      // The sender moved on without finishing the previous one.
-      this.update(this.incoming.transfer.id, { status: "failed", error: "Interrupted" });
-      this.incoming = null;
+    // The sender moved on without finishing the previous one.
+    if (this.incoming) this.dropIncoming(this.incoming, { status: "failed", error: "Interrupted" });
+    if (offer.kind === "file" && !this.unlimited && offer.size > DIRECT.maxFileBytes) {
+      this.sendControl({ t: "reject", id: offer.id, reason: "size" });
+      return;
     }
     if (offer.kind === "text" && offer.text !== undefined) {
       this.add({ id: offer.id, direction: "in", kind: "text", name: "Text", size: offer.size, bytes: offer.size, status: "done", text: offer.text });
@@ -259,21 +347,87 @@ export class TransferSession {
       size: offer.size,
       status: "receiving",
     });
-    this.incoming = { transfer, reassembler: new Reassembler(offer.size) };
+    const cur: Incoming = {
+      transfer,
+      received: 0,
+      segment: null,
+      digests: [],
+      sink: null,
+      work: Promise.resolve(),
+      failed: false,
+    };
+    this.incoming = cur;
+    cur.work = this.openSink(offer.size)
+      .then(async (sink) => {
+        if (cur.failed) return sink.abort();
+        cur.sink = sink;
+      })
+      .catch((e) => this.storeFailed(cur, e));
   }
 
   private onChunk(chunk: ArrayBuffer | Uint8Array): void {
     const cur = this.incoming;
     if (!cur) return;
-    try {
-      cur.reassembler.push(chunk);
-    } catch {
+    let bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
+    const { id, size } = cur.transfer;
+    if (cur.received + bytes.byteLength > size) {
       // More bytes than declared in the offer.
-      this.update(cur.transfer.id, { status: "failed", error: "Size didn't match" });
-      this.incoming = null;
+      this.sendControl({ t: "reject", id, reason: "corrupt" });
+      this.dropIncoming(cur, { status: "failed", error: "Size didn't match" });
       return;
     }
-    this.update(cur.transfer.id, { bytes: cur.reassembler.bytesReceived }, false);
+    while (bytes.byteLength > 0) {
+      const segment = (cur.segment ??= new Reassembler(Math.min(DIRECT.segmentBytes, size - cur.received)));
+      const part = bytes.subarray(0, segment.size - segment.bytesReceived);
+      segment.push(part);
+      cur.received += part.byteLength;
+      bytes = bytes.subarray(part.byteLength);
+      if (segment.complete) {
+        cur.segment = null;
+        const stored = cur.received;
+        cur.work = cur.work.then(() => this.store(cur, segment.buffer, stored)).catch((e) => this.storeFailed(cur, e));
+      }
+    }
+    this.update(id, { bytes: cur.received }, false);
+  }
+
+  private async store(cur: Incoming, segment: Uint8Array<ArrayBuffer>, stored: number): Promise<void> {
+    if (cur.failed || !cur.sink) return;
+    const [digest] = await Promise.all([sha256Of(segment), cur.sink.write(segment)]);
+    cur.digests.push(digest);
+    if (!cur.failed && !this.closed) this.sendControl({ t: "ack", id: cur.transfer.id, bytes: stored });
+  }
+
+  /** Everything is stored: verify, then hand over the file or text. */
+  private async finish(cur: Incoming, sha256: string): Promise<void> {
+    if (cur.failed || !cur.sink) return;
+    const { id, kind, mime, size } = cur.transfer;
+    const missing = cur.received !== size;
+    if (missing || (await checksumOf(cur.digests)) !== sha256) {
+      if (!this.closed) this.sendControl({ t: "reject", id, reason: "corrupt" });
+      const error = missing ? "Some data went missing" : "Check failed: the data was corrupted";
+      this.dropIncoming(cur, { status: "failed", error });
+      return;
+    }
+    const blob = await cur.sink.finish(safeMime(mime));
+    this.update(id, kind === "text" ? { status: "done", text: await blob.text() } : { status: "done", blob });
+    if (!this.closed) this.sendControl({ t: "received", id });
+  }
+
+  private storeFailed(cur: Incoming, e: unknown): void {
+    if (cur.failed) return;
+    const reason = storageReason(e);
+    if (!this.closed) this.sendControl({ t: "reject", id: cur.transfer.id, reason });
+    this.dropIncoming(cur, { status: "failed", error: FAILED_HERE[reason] });
+  }
+
+  /** Give up on an incoming transfer and discard what was stored of it. */
+  private dropIncoming(cur: Incoming, patch: Partial<Transfer>): void {
+    if (cur.failed) return;
+    cur.failed = true;
+    if (this.incoming === cur) this.incoming = null;
+    void cur.sink?.abort().catch(() => undefined);
+    this.update(cur.transfer.id, patch);
   }
 
   // ---- state ----

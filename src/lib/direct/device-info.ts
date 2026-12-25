@@ -189,7 +189,7 @@ export function isPrivateAddress(ip: string): boolean {
   return /^f[cd][0-9a-f]{2}:/.test(v6) || /^fe[89ab][0-9a-f]:/.test(v6);
 }
 
-function looksLikeIp(s: string): boolean {
+export function looksLikeIp(s: string): boolean {
   return ipv4Parts(s) !== null || (/^[0-9a-fA-F:.]+$/.test(s) && s.includes(":") && s.length <= 45);
 }
 
@@ -212,27 +212,37 @@ type StatLike = {
   selected?: boolean;
   nominated?: boolean;
   state?: string;
+  localCandidateId?: string;
   remoteCandidateId?: string;
   address?: string;
   ip?: string;
   candidateType?: string;
 };
 
+/** Both candidates of the ICE pair in use, from `getStats()`. */
+export async function selectedPairOf(
+  pc: RTCPeerConnection,
+): Promise<{ local: StatLike | undefined; remote: StatLike } | null> {
+  const report = await pc.getStats();
+  const stats = new Map<string, StatLike>();
+  report.forEach((s: StatLike) => stats.set(s.id, s));
+  let pair: StatLike | undefined;
+  for (const s of stats.values()) {
+    if (s.type === "transport" && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId);
+  }
+  // Firefox marks the pair itself; otherwise take a nominated, working pair.
+  pair ??= [...stats.values()].find((s) => s.type === "candidate-pair" && s.selected);
+  pair ??= [...stats.values()].find((s) => s.type === "candidate-pair" && s.nominated && s.state === "succeeded");
+  const remote = pair?.remoteCandidateId ? stats.get(pair.remoteCandidateId) : undefined;
+  if (!remote) return null;
+  return { local: pair?.localCandidateId ? stats.get(pair.localCandidateId) : undefined, remote };
+}
+
 /** The peer's network from `getStats()`: the remote candidate of the selected ICE pair. */
 export async function peerNetworkOf(pc: RTCPeerConnection | null | undefined): Promise<PeerNetwork | null> {
   if (!pc) return null;
   try {
-    const report = await pc.getStats();
-    const stats = new Map<string, StatLike>();
-    report.forEach((s: StatLike) => stats.set(s.id, s));
-    let pair: StatLike | undefined;
-    for (const s of stats.values()) {
-      if (s.type === "transport" && s.selectedCandidatePairId) pair = stats.get(s.selectedCandidatePairId);
-    }
-    // Firefox marks the pair itself; otherwise take a nominated, working pair.
-    pair ??= [...stats.values()].find((s) => s.type === "candidate-pair" && s.selected);
-    pair ??= [...stats.values()].find((s) => s.type === "candidate-pair" && s.nominated && s.state === "succeeded");
-    const remote = pair?.remoteCandidateId ? stats.get(pair.remoteCandidateId) : undefined;
+    const remote = (await selectedPairOf(pc))?.remote;
     if (!remote) return null;
     return classifyCandidate({ address: remote.address ?? remote.ip, candidateType: remote.candidateType });
   } catch {
