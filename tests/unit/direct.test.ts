@@ -12,6 +12,7 @@ import {
   peerIdForPin,
   sha256HexOf,
 } from "@/lib/direct/protocol";
+import { StorageError, type OpenSink } from "@/lib/direct/received-files";
 import { SAS_ALPHABET, sdpFingerprints, securityCode } from "@/lib/direct/sas";
 import { TransferSession, type DirectChannel, type Transfer } from "@/lib/direct/transfer-session";
 import { ConfigError, resetEnvCache } from "@/lib/env";
@@ -90,7 +91,7 @@ describe("PIN", () => {
   });
 
   it("builds the peer id and formats for display", () => {
-    expect(peerIdForPin("482917")).toBe("share-space-482917-v1");
+    expect(peerIdForPin("482917")).toBe("share-space-482917-v2");
     expect(() => peerIdForPin("012345")).toThrow();
     expect(formatPin("482917")).toBe("482 917");
   });
@@ -106,6 +107,14 @@ describe("control message validation", () => {
     expect(parseControl(JSON.stringify({ t: "done", id, sha256: "a".repeat(64) }))).toMatchObject({ t: "done" });
     expect(parseControl(JSON.stringify({ t: "cancel", id }))).toEqual({ t: "cancel", id });
     expect(parseControl(JSON.stringify({ t: "bye" }))).toEqual({ t: "bye" });
+    expect(parseControl(JSON.stringify({ t: "bye", reason: "not-local" }))).toEqual({ t: "bye", reason: "not-local" });
+    expect(parseControl(JSON.stringify({ t: "path", path: "local" }))).toEqual({ t: "path", path: "local" });
+    expect(parseControl(JSON.stringify({ t: "path", path: null }))).toEqual({ t: "path", path: null });
+    expect(parseControl(JSON.stringify({ t: "ack", id, bytes: 5 }))).toEqual({ t: "ack", id, bytes: 5 });
+    expect(parseControl(JSON.stringify({ t: "received", id }))).toEqual({ t: "received", id });
+    expect(parseControl(JSON.stringify({ t: "reject", id, reason: "space" }))).toMatchObject({ reason: "space" });
+    // Size isn't limited by the schema: the session applies the limit for its path (spec 13).
+    expect(parseControl(JSON.stringify({ t: "offer", id, kind: "file", name: "a", size: 50 * 1024 ** 3 }))).not.toBeNull();
   });
 
   it("ignores unknown, malformed and oversized messages", () => {
@@ -113,7 +122,11 @@ describe("control message validation", () => {
       "not json",
       JSON.stringify({ t: "hello" }),
       JSON.stringify({ t: "approved", extra: 1 }),
-      JSON.stringify({ t: "offer", id, kind: "file", name: "a", size: DIRECT.maxFileBytes + 1 }),
+      JSON.stringify({ t: "offer", id, kind: "file", name: "a", size: Number.MAX_SAFE_INTEGER + 1 }),
+      JSON.stringify({ t: "ack", id, bytes: -1 }),
+      JSON.stringify({ t: "reject", id, reason: "because" }),
+      JSON.stringify({ t: "path", path: "public" }),
+      JSON.stringify({ t: "bye", reason: "bored" }),
       JSON.stringify({ t: "offer", id, kind: "file", name: "", size: 1 }),
       JSON.stringify({ t: "offer", id: "bad id!", kind: "file", name: "a", size: 1 }),
       JSON.stringify({ t: "offer", id, kind: "text", size: 3, text: "hi" }), // size mismatch
@@ -130,7 +143,12 @@ describe("control message validation", () => {
 
 type Wire = { send: (d: string | Uint8Array<ArrayBuffer>) => void };
 
-function pair(opts: { tamper?: (d: string | Uint8Array<ArrayBuffer>) => string | Uint8Array<ArrayBuffer> | null } = {}) {
+function pair(
+  opts: {
+    tamper?: (d: string | Uint8Array<ArrayBuffer>) => string | Uint8Array<ArrayBuffer> | null;
+    openB?: OpenSink;
+  } = {},
+) {
   const lists: { a: Transfer[]; b: Transfer[] } = { a: [], b: [] };
   const peers: { a?: TransferSession; b?: TransferSession } = {};
   const mk = (to: () => TransferSession): DirectChannel & Wire => ({
@@ -144,7 +162,7 @@ function pair(opts: { tamper?: (d: string | Uint8Array<ArrayBuffer>) => string |
     waitForDrain: () => Promise.resolve(),
   });
   const a = new TransferSession(mk(() => peers.b as TransferSession), { onChange: (t) => (lists.a = [...t]) });
-  const b = new TransferSession(mk(() => peers.a as TransferSession), { onChange: (t) => (lists.b = [...t]) });
+  const b = new TransferSession(mk(() => peers.a as TransferSession), { onChange: (t) => (lists.b = [...t]) }, opts.openB);
   Object.assign(peers, { a, b });
   return { a, b, lists };
 }
@@ -164,7 +182,8 @@ describe("TransferSession", () => {
     expect(got).toMatchObject({ direction: "in", kind: "file", name: "photo.png", size: data.byteLength });
     const received = new Uint8Array(await (got.blob as Blob).arrayBuffer());
     expect(await sha256HexOf(received)).toBe(await sha256HexOf(data));
-    expect(lists.a[0]).toMatchObject({ direction: "out", status: "done", bytes: data.byteLength });
+    await settle(() => lists.a[0].status === "done");
+    expect(lists.a[0]).toMatchObject({ direction: "out", bytes: data.byteLength });
   });
 
   it("sends an empty file, inline text and chunked text", async () => {
@@ -225,11 +244,128 @@ describe("TransferSession", () => {
     expect(lists.b[0]).toMatchObject({ status: "failed", error: "Size didn't match" });
   });
 
-  it("refuses files over 10 MB before sending", () => {
+  it("refuses files over 10 MB before sending, unless the path is local", () => {
     const { a, lists } = pair();
     const big = new File([new Uint8Array(DIRECT.maxFileBytes + 1)], "big.bin");
     expect(a.sendFile(big)).toMatch(/10 MB/);
     expect(lists.a).toHaveLength(0);
+  });
+
+  it("on a local path sends a file over 10 MB intact, never more than 16 MB unacknowledged", async () => {
+    let inFlight = 0;
+    let worst = 0;
+    let acked = 0;
+    const { a, b, lists } = pair({
+      tamper: (d) => {
+        if (typeof d !== "string") worst = Math.max(worst, (inFlight += d.byteLength) - acked);
+        else {
+          const m = JSON.parse(d) as { t: string; bytes: number };
+          if (m.t === "ack") acked = m.bytes;
+        }
+        return d;
+      },
+    });
+    a.unlimited = b.unlimited = true;
+    const data = bytes(DIRECT.windowBytes * 2 + 12_345, 3);
+    expect(a.sendFile(new File([data], "video.mp4", { type: "video/mp4" }))).toBeNull();
+    await settle(() => lists.a[0]?.status === "done");
+    const got = new Uint8Array(await (lists.b[0].blob as Blob).arrayBuffer());
+    expect(await sha256HexOf(got)).toBe(await sha256HexOf(data));
+    expect(lists.b[0].blob?.type).toBe("video/mp4");
+    expect(worst).toBeLessThanOrEqual(DIRECT.windowBytes);
+  });
+
+  it("the receiver refuses an over-limit offer when its path isn't local, and the sender says why", async () => {
+    const { a, lists } = pair();
+    a.unlimited = true; // the sender believes the path is local
+    a.sendFile(new File([new Uint8Array(DIRECT.maxFileBytes + 1)], "big.bin"));
+    await settle(() => lists.a[0]?.status === "failed");
+    expect(lists.a[0].error).toMatch(/10 MB/);
+    expect(lists.b).toHaveLength(0);
+  });
+
+  it("sends text over 500 KB as a file on a local path only", async () => {
+    const long = "é".repeat(DIRECT.maxTextBytes / 2 + 1);
+    const { a, b, lists } = pair();
+    expect(a.sendText(long)).toMatch(/too long/);
+    a.unlimited = b.unlimited = true;
+    expect(a.sendText(long)).toBeNull();
+    await settle(() => lists.b[0]?.status === "done");
+    expect(lists.b[0]).toMatchObject({ kind: "file", name: "text.txt" });
+    expect(await (lists.b[0].blob as Blob).text()).toBe(long);
+  });
+
+  it("tells the sender when the receiver runs out of space, before or while receiving", async () => {
+    const full = pair({ openB: async () => Promise.reject(new StorageError("space")) });
+    full.a.sendFile(new File([bytes(50_000)], "a.bin"));
+    await settle(() => full.lists.a[0]?.status === "failed" && full.lists.b[0]?.status === "failed");
+    expect(full.lists.a[0].error).toMatch(/enough free space/);
+
+    const abort = vi.fn(async () => undefined);
+    const midway = pair({
+      openB: async () => ({
+        write: async () => Promise.reject(new DOMException("full", "QuotaExceededError")),
+        finish: async () => new Blob(),
+        abort,
+      }),
+    });
+    midway.a.sendFile(new File([bytes(50_000)], "a.bin"));
+    midway.a.sendFile(new File([bytes(10)], "b.bin"));
+    await settle(() => midway.lists.a.every((t) => t.status === "failed"));
+    expect(midway.lists.a[0].error).toMatch(/enough free space/);
+    expect(abort).toHaveBeenCalled();
+  });
+
+  it("tells the sender when the checksum fails", async () => {
+    const { a, lists } = pair({
+      tamper: (d) => {
+        if (typeof d !== "string") d[0] ^= 0xff;
+        return d;
+      },
+    });
+    a.sendFile(new File([bytes(100)], "a.bin"));
+    await settle(() => lists.a[0]?.status === "failed");
+    expect(lists.a[0].error).toMatch(/corrupted/);
+  });
+
+  it("fails on both sides, and moves on, when a file can't be read any more", async () => {
+    const { a, lists } = pair();
+    const gone = new File([bytes(50_000)], "gone.bin");
+    gone.slice = () => ({ arrayBuffer: async () => Promise.reject(new DOMException("x", "NotReadableError")) }) as never;
+    a.sendFile(gone);
+    a.sendFile(new File([bytes(10)], "next.bin"));
+    await settle(() => lists.a.find((t) => t.name === "next.bin")?.status === "done");
+    expect(lists.a.find((t) => t.name === "gone.bin")).toMatchObject({ status: "failed" });
+    expect(lists.b.find((t) => t.name === "gone.bin")).toMatchObject({ status: "cancelled" });
+  });
+
+  it("cancels while sending and discards what was stored", async () => {
+    const abort = vi.fn(async () => undefined);
+    const { a, b, lists } = pair({
+      // A disk that never finishes writing: the sender stops at its window.
+      openB: async () => ({ write: () => new Promise(() => undefined), finish: async () => new Blob(), abort }),
+    });
+    a.unlimited = b.unlimited = true;
+    a.sendFile(new File([bytes(DIRECT.windowBytes + 100)], "a.bin"));
+    await settle(() => (b.list[0]?.bytes ?? 0) > 0);
+    expect(lists.a[0].status).toBe("sending");
+    a.cancel(lists.a[0].id);
+    await settle(() => lists.a[0].status === "cancelled" && lists.b[0].status === "cancelled");
+    await settle(() => abort.mock.calls.length > 0);
+  });
+
+  it("keeps a file that had fully arrived when the connection closed", async () => {
+    let release = () => undefined as void;
+    const gate = new Promise<void>((r) => (release = r));
+    const { a, b, lists } = pair({
+      openB: async () => ({ write: () => gate, finish: async () => new Blob(["ok"]), abort: async () => undefined }),
+    });
+    const seen = vi.spyOn(b, "receive");
+    a.sendFile(new File([bytes(100)], "a.bin"));
+    await settle(() => seen.mock.calls.some(([d]) => typeof d === "string" && d.includes('"done"')));
+    b.close();
+    release();
+    await settle(() => lists.b[0].status === "done");
   });
 
   it("queues one transfer at a time and can cancel a queued one", async () => {

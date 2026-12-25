@@ -6,20 +6,24 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import type { Transfer } from "@/lib/direct/transfer-session";
-import { saveBytes } from "@/lib/file-download";
 import { formatBytes } from "@/lib/format";
+import { MB } from "@/lib/limits";
 import { cn } from "@/lib/utils";
 
 const PREVIEWABLE = /^image\/(png|jpeg|gif|webp|avif)$/;
+/** Decoding a huge image can crash a phone (no size limit on a local path, spec 13). */
+const MAX_PREVIEW_BYTES = 50 * MB;
 
 export function TransferItem({
   transfer: t,
   peerLabel,
   onCancel,
+  onSave,
 }: {
   transfer: Transfer;
   peerLabel: "phone" | "computer";
   onCancel?: (id: string) => void;
+  onSave: (transfer: Transfer) => void;
 }) {
   const active = t.status === "sending" || t.status === "receiving";
   const pct = t.size > 0 ? Math.floor((t.bytes / t.size) * 100) : 100;
@@ -51,7 +55,7 @@ export function TransferItem({
               </span>
             )}
           </div>
-          <p className={cn("truncate text-sm", t.status === "failed" ? "text-destructive" : "text-caption")}>
+          <p className={cn("text-sm", t.status === "failed" ? "break-words text-destructive" : "truncate text-caption")}>
             {subtitle(t, from)}
           </p>
         </div>
@@ -59,7 +63,7 @@ export function TransferItem({
           <Button
             variant="outline"
             className="h-10 shrink-0 px-4"
-            onClick={() => saveBytes(t.blob as Blob, t.name)}
+            onClick={() => onSave(t)}
             aria-label={`Save ${t.name}`}
           >
             Save
@@ -95,7 +99,7 @@ export function TransferItem({
  * (spec 12 §10.4), unless the send was cancelled. Same image types on both sides (D-035).
  */
 function showPreview(t: Transfer): boolean {
-  if (t.kind !== "file" || !t.blob || !PREVIEWABLE.test(t.blob.type)) return false;
+  if (t.kind !== "file" || !t.blob || !PREVIEWABLE.test(t.blob.type) || t.size > MAX_PREVIEW_BYTES) return false;
   return t.direction === "in" ? t.status === "done" : t.status !== "cancelled";
 }
 
@@ -105,7 +109,7 @@ function subtitle(t: Transfer, from: string): string {
       return "Waiting to send…";
     case "sending":
     case "receiving":
-      return `${formatMB1(t.bytes)} of ${formatMB1(t.size)}`;
+      return `${formatBytes(t.bytes)} of ${formatBytes(t.size)}`;
     case "done":
       return t.kind === "text" ? from : `${from} · ${formatBytes(t.size)}`;
     case "failed":
@@ -113,10 +117,6 @@ function subtitle(t: Transfer, from: string): string {
     case "cancelled":
       return "Cancelled";
   }
-}
-
-function formatMB1(bytes: number): string {
-  return bytes < 1024 * 1024 ? formatBytes(bytes) : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function CopyButton({ text }: { text: string }) {

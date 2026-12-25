@@ -12,8 +12,8 @@ export function chunkCount(size: number, chunkBytes: number = DIRECT.chunkBytes)
 }
 
 /**
- * Collects the chunks of one incoming transfer into a pre-sized buffer. Throws when more
- * bytes arrive than the offer declared; `complete` says whether exactly `size` arrived.
+ * Collects chunks into a pre-sized buffer (one segment of an incoming transfer). Throws when
+ * more than `size` bytes arrive; `complete` says whether exactly `size` arrived.
  */
 export class Reassembler {
   readonly buffer: Uint8Array<ArrayBuffer>;
@@ -26,7 +26,7 @@ export class Reassembler {
   push(chunk: ArrayBuffer | Uint8Array): void {
     const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk);
     if (this.received + bytes.byteLength > this.size) {
-      throw new RangeError("More bytes than the offer declared");
+      throw new RangeError("More bytes than expected");
     }
     this.buffer.set(bytes, this.received);
     this.received += bytes.byteLength;

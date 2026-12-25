@@ -46,11 +46,12 @@ export function formatRelativeTime(thenMs: number, nowMs: number, style: "long" 
   return style === "long" ? `${h} h ago` : `${h}h`;
 }
 
-/** "512 B", "3.4 KB", "8.1 MB" */
+/** "512 B", "3.4 KB", "8.1 MB", "2.4 GB" */
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 ** 3) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
 /** Short uppercase extension for the file tile: "PDF", "JPG", "FILE". */

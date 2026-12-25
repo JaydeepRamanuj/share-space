@@ -19,7 +19,7 @@ Plus a "How it works" page: [08-how-it-works-page](./08-how-it-works-page.md).
 
 | Limit | Value | Source |
 |---|---|---|
-| File size | 10 MB including encryption overhead (plaintext ≤ 10 MB − 28 bytes) | spec |
+| File size | 10 MB including encryption overhead (plaintext ≤ 10 MB − 28 bytes). Direct transfer on a local network: no limit | spec, D-059 |
 | Files per room | 20 | spec |
 | Total per room | 50 MB | spec |
 | Text item | 500 KB plaintext | D-005 (proposed) |
@@ -34,7 +34,7 @@ All numeric limits live in one module (`src/lib/limits.ts`) and are shared by cl
 
 ## Not in MVP
 
-Accounts, friend lists, files over 10 MB, room passwords, view-only rooms, removing members.
+Accounts, friend lists, files over 10 MB (except direct transfer on a local network, D-059), room passwords, view-only rooms, removing members.
 
 ## Done when
 
@@ -60,3 +60,4 @@ Accounts, friend lists, files over 10 MB, room passwords, view-only rooms, remov
 | [10-ui](./10-ui.md) | Design tokens, components, screens |
 | [11-testing](./11-testing.md) | Test strategy and local development |
 | [12-v2-improvements](./12-v2-improvements.md) | Phases 10–15: phone fixes, snippets, on-device profile, extend time, who is connecting, PWA |
+| [13-local-transfer](./13-local-transfer.md) | Phase 16: same Wi-Fi only, no size limit on the local network |

@@ -24,8 +24,9 @@ export async function createPeerFactory(): Promise<PeerFactory> {
   if (!res.ok) throw new Error(`ice ${res.status}`);
   const cfg = iceConfigSchema.parse(await res.json());
   const { Peer } = await import("peerjs");
-  return (id) => {
-    const options = { ...cfg.peer, config: { iceServers: cfg.iceServers }, debug: 0 };
+  return (id, { localOnly = false } = {}) => {
+    // PeerJS uses `config` as given, so an empty list really means no STUN and no TURN.
+    const options = { ...cfg.peer, config: { iceServers: localOnly ? [] : cfg.iceServers }, debug: 0 };
     const peer = id ? new Peer(id, options) : new Peer(options);
     // PeerJS's EventEmitter typings are generic; the runtime object matches PeerLike.
     return peer as unknown as PeerLike;

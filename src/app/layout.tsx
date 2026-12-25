@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import { Geist, Geist_Mono } from "next/font/google";
 import { PwaManager } from "@/components/common/pwa-manager";
+import { ReceivedFilesSweep } from "@/components/common/received-files-sweep";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
@@ -47,6 +48,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <TooltipProvider>{children}</TooltipProvider>
         <Toaster theme="light" position="top-center" />
         <PwaManager />
+        <ReceivedFilesSweep />
       </body>
     </html>
   );

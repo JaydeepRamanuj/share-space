@@ -14,7 +14,7 @@ export const metadata = {
 /*
  * Every statement here must be true of the implementation (spec 08). Sources:
  * rooms + encryption: specs 02, 03, 06, src/lib/crypto.ts, src/lib/limits.ts, D-009, D-032;
- * direct transfer: spec 07, src/lib/direct/*, D-033 to D-036.
+ * direct transfer: specs 07 and 13, src/lib/direct/*, D-033 to D-036.
  */
 
 const TOC = [
@@ -147,7 +147,8 @@ export default function HowItWorksPage() {
                 </div>
               }
             >
-              Files up to 10 MB, photos and text. Tap End session when you&apos;re done.
+              Files, photos and text. Any size on the same Wi-Fi, up to 10 MB each over the internet. Tap End
+              session when you&apos;re done.
             </Step>
           </ol>
         </Section>
@@ -297,7 +298,14 @@ export default function HowItWorksPage() {
             </div>
             <Small>
               Trying every possible path and picking the best one is called{" "}
-              <b className="font-semibold text-foreground">ICE</b>. It happens automatically in a second or two.
+              <b className="font-semibold text-foreground">ICE</b>. It happens automatically in a second or two. On the
+              same Wi-Fi the path normally stays inside your network, and both screens say so.
+            </Small>
+            <Small>
+              Want to be sure? Turn on <b className="font-semibold text-foreground">Same Wi-Fi only</b> under the PIN.
+              The phone then refuses any connection that isn&apos;t on your local network, and ends the session if it
+              leaves it. The page itself and the introduction in step 1 still use the internet; your files and text
+              don&apos;t.
             </Small>
           </Card>
 
@@ -326,7 +334,8 @@ export default function HowItWorksPage() {
               <Small>
                 The file is cut into small pieces (16 KB each), sent in order, and put back together on the other
                 side. If the receiver falls behind, the sender waits, so big files don&apos;t choke the connection.
-                At the end, a checksum confirms the file arrived intact.
+                At the end, a checksum confirms the file arrived intact. Until you save them, received files wait in
+                the browser on the receiving device, and are deleted when you leave.
               </Small>
               <div aria-hidden className="flex items-center gap-[3px]">
                 {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (

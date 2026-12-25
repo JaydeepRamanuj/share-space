@@ -35,6 +35,8 @@ export type StoredRoom = {
 export type Settings = {
   rememberRooms: boolean;
   installPromptDismissedAt?: number;
+  /** "Same Wi-Fi only" on the direct-transfer PIN screen (spec 13). Off when missing. */
+  directLocalOnly?: boolean;
   /** Set once the old localStorage nickname and owner tokens were copied in. */
   migratedAt?: number;
 };
@@ -171,8 +173,17 @@ async function putSettings(next: Settings) {
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<Settings> {
-  const next = { ...(await getSettings()), ...patch };
-  await putSettings(next);
+  const b = await backend();
+  let next: Settings;
+  if (b.kind === "memory") {
+    next = b.mem.settings = { ...DEFAULT_SETTINGS, ...b.mem.settings, ...patch };
+  } else {
+    // One transaction: two changes at once must not overwrite each other.
+    const tx = b.db.transaction("settings", "readwrite");
+    next = { ...DEFAULT_SETTINGS, ...(await tx.store.get(SETTINGS_KEY)), ...patch };
+    await tx.store.put(next, SETTINGS_KEY);
+    await tx.done;
+  }
   notify();
   return next;
 }
@@ -304,7 +315,7 @@ async function clearRooms() {
   notify();
 }
 
-/** "Clear everything on this device": profile, rooms, settings, and the old keys. */
+/** "Clear everything on this device": profile, rooms, settings, the old keys, leftover received files. */
 export async function clearEverything(): Promise<void> {
   const b = await backend();
   if (b.kind === "idb") {
@@ -318,6 +329,7 @@ export async function clearEverything(): Promise<void> {
   await putSettings({ ...DEFAULT_SETTINGS, migratedAt: Date.now() });
   removeStorage("local", NICK_KEY);
   removeLegacyOwnerTokens();
+  await import("./direct/received-files").then((m) => m.sweepReceivedFiles());
   notify();
 }
 
