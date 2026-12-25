@@ -22,6 +22,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 13 | Extend room time | done (QStash real-service check pending user) | [0015](./handoffs/0015-2026-12-22-phase-13-extend-room.md) |
 | 14 | Who is connecting (direct transfer) | done (real-phone check pending user) | [0016](./handoffs/0016-2026-12-22-phase-14-who-is-connecting.md) |
 | 15 | Installable app (PWA) | done (real-phone install check pending user) | [0017](./handoffs/0017-2026-12-22-phase-15-pwa.md) |
+| 16 | Local transfer: same Wi-Fi only, no size limit | in progress | |
 
 ---
 
@@ -163,3 +164,13 @@ Specs: [12 §Phase 15](./specs/12-v2-improvements.md#phase-15-installable-app-pw
 Tasks: manifest and icons; hand-written service worker (static cache-first, navigations network-first, offline page, never cache API/room); install banner (Chromium) and iOS hint; "new version" toast with reload; optional Web Share Target.
 
 Acceptance: e2e: manifest valid, worker registers on the production build, `/api/*` not cached, update toast on a waiting worker; Lighthouse best practices 100; installability checked on a real phone (pending user).
+
+---
+
+## Phase 16: Local transfer
+
+Specs: [13](./specs/13-local-transfer.md). Decisions D-058, D-059.
+
+Tasks: detect the connection's path; "Same Wi-Fi only" switch with refusal before approval and mid-session; path label on both devices; no size limit on a local path (segmented hashing, flow control, received files on disk, cleanup, wake lock); How it works and specs.
+
+Acceptance: unit and e2e tests listed in spec 13 pass; `npm run check` passes; same-Wi-Fi, guest-Wi-Fi, mobile-data and over-1-GB checks on real devices listed for the user.
