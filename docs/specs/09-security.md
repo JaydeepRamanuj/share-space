@@ -12,6 +12,8 @@
 | Abuse: spam rooms, floods, storage filling | Rate limits, quotas, short lifetimes, server-side size verification |
 | Forged cleanup calls | QStash signature verification |
 | PIN guessing / signaling MITM | One peer per PIN, mandatory approval, 8-char code from DTLS fingerprints |
+| Direct transfer leaving the local network unnoticed | Path shown on both devices; "Same Wi-Fi only" checks the real ICE path before approval and during the session (spec 13) |
+| Received files left on the device | Large files wait in the browser's private storage; deleted on leaving, swept on every page load and by "Clear everything on this device" (spec 13) |
 | Lost owner token | Accepted: room still expires on its own |
 
 Out of scope: a malicious member of a room (anyone with the link can read and post; by design), compromised devices, traffic analysis.

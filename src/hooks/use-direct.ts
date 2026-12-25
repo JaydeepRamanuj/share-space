@@ -6,13 +6,24 @@ import { createPeerFactory } from "@/lib/direct/peer-factory";
 
 const START_ERROR = "Couldn't start direct transfer. Check your connection and try again.";
 
-/** Host side of /direct: owns a PinHost for the life of the page. */
-export function useDirectHost() {
+/**
+ * Host side of /direct: owns a PinHost for the life of the page. `localOnly` is "Same Wi-Fi
+ * only"; pass null until the stored setting is loaded, so no PIN is made without it.
+ */
+export function useDirectHost(localOnly: boolean | null) {
   const [state, setState] = useState<HostState>({ phase: "starting" });
   const [attempt, setAttempt] = useState(0);
   const hostRef = useRef<PinHost | null>(null);
+  const localOnlyRef = useRef(false);
+  const ready = localOnly !== null;
 
   useEffect(() => {
+    localOnlyRef.current = localOnly ?? false;
+    hostRef.current?.setLocalOnly(localOnlyRef.current);
+  }, [localOnly]);
+
+  useEffect(() => {
+    if (!ready) return;
     let cancelled = false;
     let host: PinHost | null = null;
     createPeerFactory()
@@ -20,6 +31,7 @@ export function useDirectHost() {
         if (cancelled) return;
         host = new PinHost(factory, setState);
         hostRef.current = host;
+        host.setLocalOnly(localOnlyRef.current);
         host.start();
       })
       .catch(() => {
@@ -30,7 +42,7 @@ export function useDirectHost() {
       host?.dispose();
       hostRef.current = null;
     };
-  }, [attempt]);
+  }, [attempt, ready]);
 
   const retry = useCallback(() => {
     if (hostRef.current) hostRef.current.start();

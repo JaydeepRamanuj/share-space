@@ -69,9 +69,36 @@ class FakePeer extends Emitter implements PeerLike {
   }
 }
 
+/** Makes getStats() report this remote candidate for the pair in use. */
+function setRemote(conn: FakeConn, remote: { candidateType: string; address?: string } | null) {
+  const stats: [string, object][] = remote
+    ? [
+        ["T", { id: "T", type: "transport", selectedCandidatePairId: "P" }],
+        ["P", { id: "P", type: "candidate-pair", localCandidateId: "L", remoteCandidateId: "R" }],
+        ["L", { id: "L", type: "local-candidate", candidateType: "host" }],
+        ["R", { id: "R", type: "remote-candidate", ...remote }],
+      ]
+    : [];
+  (conn.peerConnection as unknown as { getStats: () => Promise<unknown> }).getStats = async () => new Map(stats);
+}
+const LOCAL = { candidateType: "host", address: "192.168.1.9" };
+const INTERNET = { candidateType: "srflx", address: "203.0.113.7" };
+const RELAY = { candidateType: "relay" };
+
+/** Advance fake time in path-check steps, letting each check's async work finish. */
+async function pass(ms: number) {
+  for (let t = 0; t < ms; t += 500) {
+    vi.advanceTimersByTime(500);
+    await flush();
+  }
+}
+
 /** Let real async work (WebCrypto digests) finish; setImmediate stays real under fake timers. */
-async function flush(until: () => boolean = () => false) {
-  for (let i = 0; i < 50 || (!until() && i < 5000); i++) await new Promise((r) => setImmediate(r));
+async function flush(until?: () => boolean) {
+  for (let i = 0; i < 50 || (!until && i < 5000); i++) await new Promise((r) => setImmediate(r));
+  // A digest can take a while on a busy machine: wait for the condition in real time (performance.now is not faked).
+  const giveUp = performance.now() + 2000;
+  while (until && !until() && performance.now() < giveUp) await new Promise((r) => setImmediate(r));
 }
 
 const FAKE = { toFake: ["setTimeout", "clearTimeout", "Date"] as ("setTimeout" | "clearTimeout" | "Date")[] };
@@ -107,7 +134,7 @@ describe("PinHost", () => {
 
   it("shows a PIN once the peer id is registered", () => {
     host.start();
-    expect(peers[0].id).toBe("share-space-111111-v1");
+    expect(peers[0].id).toBe("share-space-111111-v2");
     expect(last().phase).toBe("starting");
     peers[0].emit("open", peers[0].id);
     expect(last()).toMatchObject({ phase: "pin", pin: "111111", expiresAt: Date.now() + DIRECT.pinTtlMs });
@@ -120,7 +147,7 @@ describe("PinHost", () => {
     expect(peers).toHaveLength(1);
     vi.advanceTimersByTime(1);
     expect(peers[0].destroyed).toBe(true);
-    expect(peers[1].id).toBe("share-space-222222-v1");
+    expect(peers[1].id).toBe("share-space-222222-v2");
     peers[1].emit("open");
     expect(last()).toMatchObject({ phase: "pin", pin: "222222" });
   });
@@ -214,7 +241,7 @@ describe("PinHost", () => {
     expect(conn.sent).toEqual([]);
     // After approval a hello goes to the session, which ignores unknown messages.
     host.approve();
-    expect(last()).toEqual({ phase: "connected", transfers: [] });
+    expect(last()).toEqual({ phase: "connected", transfers: [], path: "internet" });
   });
 
   it("forgets the previous guest's details after decline", async () => {
@@ -274,6 +301,165 @@ describe("PinHost", () => {
     await flush();
     expect(last()).toMatchObject({ phase: "ended", by: "peer" });
     expect(conn.closed).toBe(true);
+  });
+});
+
+describe("PinHost path and Same Wi-Fi only (spec 13)", () => {
+  let peers: FakePeer[];
+  let localOnlyArgs: (boolean | undefined)[];
+  let states: HostState[];
+  let host: PinHost;
+  let conn: FakeConn;
+  const last = () => states[states.length - 1];
+  const sent = (t: string) => conn.sent.map((m) => JSON.parse(m as string)).filter((m) => m.t === t);
+  const open = async (localOnly: boolean, remote: Parameters<typeof setRemote>[1]) => {
+    host.setLocalOnly(localOnly);
+    host.start();
+    peers.at(-1)!.emit("open");
+    conn = new FakeConn();
+    setRemote(conn, remote);
+    peers.at(-1)!.emit("connection", conn);
+    conn.becomeOpen();
+    const approves = localOnly ? remote === LOCAL : true;
+    await flush(approves ? () => last().phase === "approve" : undefined);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers(FAKE);
+    peers = [];
+    localOnlyArgs = [];
+    states = [];
+    host = new PinHost(
+      (id, opts) => {
+        const p = new FakePeer(id);
+        peers.push(p);
+        localOnlyArgs.push(opts?.localOnly);
+        return p;
+      },
+      (s) => states.push(s),
+    );
+  });
+  afterEach(() => {
+    host.dispose();
+    vi.useRealTimers();
+  });
+
+  it("shows the path on approval, then tells the guest; a local path lifts the size limit", async () => {
+    await open(false, LOCAL);
+    expect(last()).toMatchObject({ phase: "approve", path: "local" });
+    expect(conn.sent).toEqual([]);
+    host.approve();
+    expect(conn.sent.map((m) => JSON.parse(m as string).t)).toEqual(["approved", "path"]);
+    expect(sent("path")).toEqual([{ t: "path", path: "local" }]);
+    expect(last()).toMatchObject({ phase: "connected", path: "local" });
+    expect(host.currentLink?.session.unlimited).toBe(true);
+  });
+
+  it("without the switch an internet path is fine but keeps the limit, and follows changes", async () => {
+    await open(false, INTERNET);
+    host.approve();
+    expect(last()).toMatchObject({ phase: "connected", path: "internet" });
+    expect(host.currentLink?.session.unlimited).toBe(false);
+    setRemote(conn, LOCAL);
+    await pass(1000);
+    expect(last()).toMatchObject({ phase: "connected", path: "local" });
+    expect(host.currentLink?.session.unlimited).toBe(true);
+    expect(sent("path").map((m) => m.path)).toEqual(["internet", "local"]);
+  });
+
+  it("asks for no ICE servers when on, and makes a new PIN when switched", () => {
+    host.setLocalOnly(true);
+    expect(peers).toHaveLength(0);
+    host.start();
+    peers[0].emit("open");
+    host.setLocalOnly(true);
+    expect(peers).toHaveLength(1);
+    host.setLocalOnly(false);
+    expect(peers).toHaveLength(2);
+    expect(localOnlyArgs).toEqual([true, false]);
+  });
+
+  it("on: approves only once the path is known to be local", async () => {
+    await open(true, null);
+    expect(last().phase).toBe("connecting");
+    setRemote(conn, LOCAL);
+    await pass(1000);
+    await flush(() => last().phase === "approve");
+    expect(last()).toMatchObject({ phase: "approve", path: "local" });
+  });
+
+  it("on: the guest's view settles it when this browser can't tell", async () => {
+    await open(true, { candidateType: "prflx", address: "" });
+    expect(last().phase).toBe("connecting");
+    conn.emit("data", JSON.stringify({ t: "path", path: "local" }));
+    await flush(() => last().phase === "approve");
+    expect(last()).toMatchObject({ phase: "approve", path: "local" });
+  });
+
+  it.each([
+    ["internet", INTERNET],
+    ["relay", RELAY],
+    ["unknown", null],
+  ])("on: refuses a path that stays %s, tells the guest, and never asks for approval", async (_, remote) => {
+    await open(true, remote);
+    await pass(DIRECT.localPathTimeoutMs + 1000);
+    expect(states.some((s) => s.phase === "approve")).toBe(false);
+    expect(last()).toEqual({ phase: "error", message: MESSAGES.notLocal, notLocal: true });
+    expect(conn.sent).toEqual([JSON.stringify({ t: "bye", reason: "not-local" })]);
+    await pass(500);
+    expect(conn.closed).toBe(true);
+  });
+
+  it("on: ends the session at once when the path leaves the network", async () => {
+    await open(true, LOCAL);
+    host.approve();
+    setRemote(conn, INTERNET);
+    await pass(1000);
+    expect(last()).toMatchObject({ phase: "ended", by: "self", notLocal: true });
+    expect(sent("bye")).toEqual([{ t: "bye", reason: "not-local" }]);
+  });
+
+  it("on: cuts the connection without delay when data is still queued", async () => {
+    await open(true, LOCAL);
+    host.approve();
+    (conn as { dataChannel: unknown }).dataChannel = { bufferedAmount: 3_000_000 };
+    setRemote(conn, INTERNET);
+    vi.advanceTimersByTime(1000);
+    await flush(() => last().phase === "ended");
+    expect(conn.closed).toBe(true);
+    expect(sent("bye")).toEqual([]);
+  });
+
+  it("on: tolerates a short unknown path, not a long one", async () => {
+    await open(true, LOCAL);
+    host.approve();
+    setRemote(conn, null);
+    await pass(2000);
+    expect(last().phase).toBe("connected");
+    await pass(DIRECT.localPathTimeoutMs);
+    expect(last()).toMatchObject({ phase: "ended", notLocal: true });
+  });
+
+  it("on: the connection timeout offers the internet too", async () => {
+    vi.spyOn(console, "info").mockImplementation(() => undefined);
+    host.setLocalOnly(true);
+    host.start();
+    peers[0].emit("open");
+    peers[0].emit("connection", new FakeConn());
+    vi.advanceTimersByTime(DIRECT.connectTimeoutMs);
+    expect(last()).toEqual({ phase: "error", message: MESSAGES.notLocal, notLocal: true });
+  });
+
+  it("keeps updating received files after the session ended", async () => {
+    await open(false, LOCAL);
+    host.approve();
+    conn.emit("data", JSON.stringify({ t: "offer", id: "a1", kind: "file", name: "a", size: 0 }));
+    const empty = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+    conn.emit("data", JSON.stringify({ t: "done", id: "a1", sha256: empty }));
+    conn.emit("data", JSON.stringify({ t: "bye" }));
+    expect(last().phase).toBe("ended");
+    await flush(() => (last() as Extract<HostState, { phase: "ended" }>).transfers[0].status === "done");
+    expect(last()).toMatchObject({ phase: "ended", transfers: [{ id: "a1", status: "done" }] });
   });
 });
 
@@ -346,5 +532,32 @@ describe("PinGuest", () => {
     peers[0].emit("open");
     vi.advanceTimersByTime(DIRECT.connectTimeoutMs);
     expect(last()).toEqual({ phase: "enter", error: MESSAGES.connectTimeout });
+  });
+
+  it("reports its own path before approval and uses the host's answer after", async () => {
+    guest.connect("482917");
+    peers[0].emit("open");
+    const conn = peers[0].outgoing[0];
+    setRemote(conn, INTERNET);
+    conn.becomeOpen();
+    await flush(() => last().phase === "waiting");
+    expect(conn.sent.map((m) => JSON.parse(m as string).t)).toEqual(["hello", "path"]);
+    expect(conn.sent[1]).toBe(JSON.stringify({ t: "path", path: "internet" }));
+    conn.emit("data", JSON.stringify({ t: "approved" }));
+    expect(guest.currentLink?.session.unlimited).toBe(false);
+    conn.emit("data", JSON.stringify({ t: "path", path: "local" }));
+    expect(last()).toMatchObject({ phase: "connected", path: "local" });
+    expect(guest.currentLink?.session.unlimited).toBe(true);
+  });
+
+  it("says why when the phone refuses because of the network", async () => {
+    guest.connect("482917");
+    peers[0].emit("open");
+    const conn = peers[0].outgoing[0];
+    conn.becomeOpen();
+    await flush(() => last().phase === "waiting");
+    conn.emit("data", JSON.stringify({ t: "bye", reason: "not-local" }));
+    conn.emit("close");
+    expect(last()).toEqual({ phase: "enter", error: MESSAGES.notLocalGuest });
   });
 });

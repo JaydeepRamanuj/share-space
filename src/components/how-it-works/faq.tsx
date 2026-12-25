@@ -7,7 +7,7 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     a: (
       <>
         No. Room messages and files are encrypted in your browser with a key that never reaches our server, so we
-        only store scrambled data. Direct transfer goes from device to device and is never stored at all.
+        only store scrambled data. Direct transfer goes from device to device and is never stored on a server.
       </>
     ),
   },
@@ -29,7 +29,9 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
         on, the rooms you created or joined with their keys, so you can open them again from the home page. None of it
         is sent to our server. When a room expires its key is deleted and only its name and dates stay under
         &quot;Past rooms&quot;. Forget removes one room, the switch removes them all, and &quot;Clear everything on
-        this device&quot; or clearing your browser&apos;s site data removes the rest.
+        this device&quot; or clearing your browser&apos;s site data removes the rest. Large files you receive by direct
+        transfer also wait here until you save them. They are deleted when you leave the page, or the next time you
+        open share-space if the browser was closed first.
       </>
     ),
   },
@@ -37,9 +39,10 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
     q: "Why is there a 10 MB limit?",
     a: (
       <>
-        Files are encrypted and decrypted in your browser&apos;s memory in one go, and direct transfer keeps the
-        whole file in memory too, so the limit keeps phones responsive. It also keeps the free service free. A room
-        holds up to 20 files and 50 MB in total.
+        In rooms, files are encrypted and decrypted in your browser&apos;s memory in one go, so the limit keeps
+        phones responsive. It also keeps the free service free. A room holds up to 20 files and 50 MB in total. Direct
+        transfer over the internet has the same 10 MB limit per file. On the same Wi-Fi there is no limit: only the
+        free space on the receiving device counts.
       </>
     ),
   },
@@ -60,7 +63,8 @@ const FAQ: { q: string; a: React.ReactNode }[] = [
       <>
         On most home and office Wi-Fi, yes. Some strict networks, like certain offices or mobile data, block direct
         connections. Those need a TURN relay, and if none is set up you&apos;ll see &quot;Couldn&apos;t connect
-        directly&quot; after about 15 seconds. Try both devices on the same Wi-Fi, or use a room instead.
+        directly&quot; after about 15 seconds. Try both devices on the same Wi-Fi, or use a room instead. Some
+        guest Wi-Fi networks stop devices from reaching each other at all.
       </>
     ),
   },

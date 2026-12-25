@@ -28,6 +28,8 @@ export function GuestView() {
         peerLabel="phone"
         transfers={state.transfers}
         ended={state.phase === "ended" ? state.by : null}
+        path={state.phase === "connected" ? state.path : undefined}
+        leftNetwork={state.phase === "ended" && state.notLocal}
         link={guest.current?.currentLink ?? null}
         onEnd={() => guest.current?.end()}
         onRestart={() => {

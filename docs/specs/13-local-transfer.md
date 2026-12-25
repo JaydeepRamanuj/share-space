@@ -33,14 +33,14 @@ Known limits: a VPN or carrier network with private addresses counts as local. A
 
 - A switch on the PIN screen, off by default, remembered on this device (`settings.directLocalOnly`). Changing it makes a new PIN, because the ICE servers are fixed when the peer is created.
 - On: the host uses no ICE servers. After the channel opens it waits up to 5 s for a `local` path before showing the approval screen. Otherwise it refuses: `bye` with reason `not-local`.
-- During the session: a combined path of `internet` or `relay` ends the session at once, and unknown for more than 5 s does too.
+- During the session: a combined path of `internet` or `relay` ends the session at once, and unknown for more than 5 s does too. Data still queued is dropped, not sent (the guest then just sees that the phone ended the session).
 - Host message: "These devices aren't on the same local network, or the Wi-Fi blocks devices from reaching each other (common on guest Wi-Fi)." with **Allow internet** (turns the switch off for this visit and shows a new PIN) and **Show a new PIN**. The 15 s timeout shows the same message when the switch is on.
 - Guest message: "The phone only accepts devices on the same Wi-Fi. Connect both to the same network and try again."
 - The guarantee covers files and text. The page and the PIN exchange still use the internet, and the signalling server sees network addresses.
 
 ## 13.3 Path label
 
-Approval and connected screens on both devices: "On your local network", "Over the internet", "Via relay". Nothing while unknown.
+The approval screen and the connected screen on both devices: "On your local network", "Over the internet", "Via relay". Nothing while unknown.
 
 ## 13.4 No size limit on a local path
 
@@ -48,12 +48,13 @@ Approval and connected screens on both devices: "On your local network", "Over t
 - The receiver checks too: an offer over the limit on a non-local path is answered with `reject` (`size`).
 - **Sender** reads the file in 4 MB segments and never holds all of it.
 - **Checksum**: SHA-256 over the concatenated SHA-256 digests of the 4 MB segments (WebCrypto can't hash a stream). Replaces the whole-file SHA-256.
-- **Receiver storage** (`src/lib/direct/received-files.ts`): in memory while the session's received files total up to 50 MB; beyond that in the browser's private storage (OPFS), so the size is bounded by free disk. If OPFS is missing (some private windows, older Safari) it falls back to memory.
+- **Receiver storage** (`src/lib/direct/received-files.ts`): in memory while the session's received files total up to 50 MB; beyond that in the browser's private storage (OPFS), so the size is bounded by free disk. If OPFS is missing (some private windows, Safari before 26) it falls back to memory. Private windows that do offer OPFS may keep it in memory too.
 - **Not enough space**: `reject` (`space`) before any data, or when a write fails.
 - **Flow control**: the receiver acknowledges each segment once stored; the sender keeps at most 16 MB unacknowledged. The sender shows "done" only after `received`, i.e. after the checksum passed.
 - **Cleanup**: stored files are deleted when the page or session is left (after a recent Save, deletion waits so the browser can finish copying). Each session holds a Web Lock; every page load deletes stored files whose session no longer holds its lock.
 - The screen is kept awake (Wake Lock) while something is being transferred: a locked phone drops the connection.
 - Image previews only up to 50 MB.
+- Measured (Chromium, both ends on one 4-core machine): 1 GB in 30 s, peak page memory 61 MB sending and 93 MB receiving.
 
 ## 13.5 Wire protocol changes
 

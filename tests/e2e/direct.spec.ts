@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { devices, expect, test, type Browser, type Page } from "@playwright/test";
 
 /**
@@ -167,4 +167,105 @@ test("/direct without a role offers both choices; /api/ice answers", async ({ pa
   const body = await res.json();
   expect(body.iceServers[0]).toEqual({ urls: "stun:stun.l.google.com:19302" });
   expect(body.peer).toMatchObject({ host: "127.0.0.1", path: "/peerjs", secure: false });
+});
+
+/** Session folders in the browser's private storage (spec 13 §13.4). */
+const storedSessions = (page: Page) =>
+  page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    try {
+      const names: string[] = [];
+      for await (const n of (await root.getDirectoryHandle("direct")).keys()) names.push(n);
+      return names.length;
+    } catch {
+      return 0;
+    }
+  });
+
+test("same network: both devices say so, and a 60 MB file arrives intact and isn't left behind (spec 13)", async ({
+  browser,
+}, testInfo) => {
+  const host = await openHost(browser);
+  const guest = await openGuest(browser);
+  await enterPin(guest.page, host.pin);
+  await expect(host.page.getByRole("heading", { name: "A computer wants to connect" })).toBeVisible({ timeout: 20_000 });
+  await expect(host.page.getByTestId("path")).toHaveText("On your local network");
+  await host.page.getByRole("button", { name: "Approve" }).click();
+  await expect(guest.page.getByTestId("path")).toHaveText("On your local network");
+  await expect(host.page.getByTestId("path")).toHaveText("On your local network");
+  await expect(guest.page.getByText("Any type, any size")).toBeVisible();
+
+  // Over the 50 MB that stays in memory, so it goes through the browser's private storage.
+  const data = randomBytes(60 * 1024 * 1024 + 7);
+  const path = testInfo.outputPath("holiday.mp4");
+  await writeFile(path, data);
+  await host.page.getByLabel("Choose files").setInputFiles(path);
+  const received = guest.page.locator('[data-testid="transfer"][data-direction="in"]');
+  await expect(received).toHaveAttribute("data-status", "done", { timeout: 60_000 });
+  await expect(host.page.locator('[data-testid="transfer"]')).toHaveAttribute("data-status", "done");
+  expect(await storedSessions(guest.page)).toBe(1);
+
+  const [download] = await Promise.all([
+    guest.page.waitForEvent("download"),
+    received.getByRole("button", { name: "Save holiday.mp4" }).click(),
+  ]);
+  expect(sha256(await readFile(await download.path()))).toBe(sha256(data));
+
+  await guest.page.goto("/");
+  await expect.poll(() => storedSessions(guest.page)).toBe(0);
+  await Promise.all([host.ctx.close(), guest.ctx.close()]);
+});
+
+test("Same Wi-Fi only: makes a new PIN, is remembered, and still connects on one network", async ({ browser }) => {
+  const host = await openHost(browser);
+  const toggle = host.page.getByRole("switch", { name: "Same Wi-Fi only" });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(host.page.getByTestId("pin")).not.toHaveAttribute("data-pin", host.pin, { timeout: 20_000 });
+
+  await host.page.reload();
+  await expect(toggle).toBeChecked();
+  const pin = (await host.page.getByTestId("pin").getAttribute("data-pin", { timeout: 20_000 })) as string;
+  const guest = await openGuest(browser);
+  await connectAndApprove(host.page, guest.page, pin);
+  await expect(host.page.getByTestId("path")).toHaveText("On your local network");
+  await Promise.all([host.ctx.close(), guest.ctx.close()]);
+});
+
+test("Same Wi-Fi only: refuses a connection that isn't local and offers the internet", async ({ browser }) => {
+  const host = await openHost(browser);
+  // One machine is always one network, so make this browser report an internet path.
+  await host.page.addInitScript(() => {
+    const real = RTCPeerConnection.prototype.getStats;
+    RTCPeerConnection.prototype.getStats = async function (this: RTCPeerConnection) {
+      const out = new Map<string, Record<string, unknown>>();
+      (await real.call(this)).forEach((s, k) =>
+        out.set(k, s.type === "remote-candidate" ? { ...s, candidateType: "srflx", address: "203.0.113.7" } : s),
+      );
+      return out as unknown as RTCStatsReport;
+    } as typeof real;
+  });
+  await host.page.getByRole("switch", { name: "Same Wi-Fi only" }).click();
+  await host.page.reload();
+  const pin = (await host.page.getByTestId("pin").getAttribute("data-pin", { timeout: 20_000 })) as string;
+
+  const guest = await openGuest(browser);
+  await guest.page.evaluate(() => {
+    // The guest can't tell either: no selected pair in its stats.
+    RTCPeerConnection.prototype.getStats = async () => new Map() as unknown as RTCStatsReport;
+  });
+  await enterPin(guest.page, pin);
+  await expect(host.page.getByText("Not on the same Wi-Fi")).toBeVisible({ timeout: 30_000 });
+  await expect(guest.page.locator("p[role=alert]")).toContainText("only accepts devices on the same Wi-Fi");
+
+  // Allow internet: this visit only.
+  await host.page.getByRole("button", { name: "Allow internet" }).click();
+  await expect(host.page.getByRole("switch", { name: "Same Wi-Fi only" })).not.toBeChecked();
+  const next = (await host.page.getByTestId("pin").getAttribute("data-pin", { timeout: 20_000 })) as string;
+  await guest.page.getByLabel("6-digit PIN").fill(""); // the old PIN stays in the field after an error
+  await connectAndApprove(host.page, guest.page, next);
+  await expect(guest.page.getByTestId("path")).toHaveText("Over the internet");
+  await expect(guest.page.getByText("Any type, up to 10 MB each. Any size on the same Wi-Fi.")).toBeVisible();
+  await Promise.all([host.ctx.close(), guest.ctx.close()]);
 });
