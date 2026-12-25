@@ -22,7 +22,7 @@ Status values: `todo` · `in progress` · `done` · `blocked (reason)`. The agen
 | 13 | Extend room time | done (QStash real-service check pending user) | [0015](./handoffs/0015-2026-12-22-phase-13-extend-room.md) |
 | 14 | Who is connecting (direct transfer) | done (real-phone check pending user) | [0016](./handoffs/0016-2026-12-22-phase-14-who-is-connecting.md) |
 | 15 | Installable app (PWA) | done (real-phone install check pending user) | [0017](./handoffs/0017-2026-12-22-phase-15-pwa.md) |
-| 16 | Local transfer: same Wi-Fi only, no size limit | in progress | |
+| 16 | Local transfer: same Wi-Fi only, no size limit | done (real-device checks pending user) | [0018](./handoffs/0018-2026-12-25-phase-16-local-transfer.md) |
 
 ---
 
